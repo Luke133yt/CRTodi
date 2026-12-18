@@ -1,22 +1,39 @@
 #!/usr/bin/env python3
 """CRTodi build helper.
 
-  python3 tool/build.py setup            # flutter create + Android overrides + pub get
-  python3 tool/build.py apk              # setup + bundle Python host + release APK
-  python3 tool/build.py desktop          # bundle Python host + desktop build for this OS
-  python3 tool/build.py package-python   # only (re)create app/app.zip
+  python3 tool/build.py setup            # flutter create (all platforms) + patches + pub get
+  python3 tool/build.py apk              # Android APK (phone + Android TV)
+  python3 tool/build.py windows          # Windows desktop release (run on Windows)
+  python3 tool/build.py linux            # Linux desktop release (run on Linux)
+  python3 tool/build.py macos            # macOS release (run on macOS)
+  python3 tool/build.py ios              # unsigned iOS IPA (run on macOS + Xcode)
+  python3 tool/build.py desktop          # desktop release for the current OS
+  python3 tool/build.py package-python [Android|iOS|Darwin|Windows|Linux]
 
-Needs: Flutter >= 3.27 on PATH, Python 3 (for packaging), and for Android the
-Android SDK (flutter doctor must be green).
+Needs: Flutter >= 3.27 on PATH, Python 3 (for packaging), and the toolchain for
+the target platform (Android SDK, Visual Studio, clang/cmake/GTK + libmpv,
+or Xcode). `flutter doctor` should be green for the current OS.
 """
-import os, re, shutil, subprocess, sys, zipfile
+import json, os, plistlib, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
 PYVER = "3.13"
-# serious_python reads these while building
+# serious_python reads this while packaging and again while building
 os.environ.setdefault("SERIOUS_PYTHON_VERSION", PYVER)
+BUNDLE_ID = "dev.crtodi.crtodi"
+PLATFORMS = ("android", "ios", "linux", "macos", "windows")
+
+HOST_TARGET = {"win32": "windows", "darwin": "macos", "linux": "linux"}
+FLUTTER_TARGET = {"windows": "windows", "linux": "linux", "macos": "macos"}
+SERIOUS_PYTHON_PLATFORM = {
+    "android": "Android",
+    "ios": "iOS",
+    "windows": "Windows",
+    "linux": "Linux",
+    "macos": "Darwin",
+}
 
 
 def run(*cmd, env=None):
@@ -25,7 +42,7 @@ def run(*cmd, env=None):
     # them depending on PATH and PATHEXT.
     exe = shutil.which(str(cmd[0])) or str(cmd[0])
     argv = [exe] + [str(c) for c in cmd[1:]]
-    print("+", " ".join(map(str, cmd)))
+    print("+", " ".join(map(str, cmd)), flush=True)
     e = dict(os.environ)
     if env:
         e.update(env)
@@ -37,18 +54,34 @@ def have(tool):
     return shutil.which(tool) is not None
 
 
+def _write(path, text):
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def setup():
     if not have("flutter"):
         sys.exit("Flutter is not on PATH. Install it from https://docs.flutter.dev/get-started/install")
-    if not (ROOT / "android").exists():
+    # Create every platform folder in one go (Flutter bundles all templates on
+    # every host OS), not only the host desktop platform.
+    if any(not (ROOT / p).exists() for p in PLATFORMS):
         run("flutter", "create", ".", "--project-name", "crtodi", "--org", "dev.crtodi",
-            "--platforms", "android," + {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux"))
+            "--platforms", ",".join(PLATFORMS))
         # `flutter create` adds its counter template test when test/ has no
         # widget_test.dart; it references the template app and breaks analyze/test.
         template_test = ROOT / "test/widget_test.dart"
         if template_test.exists():
             template_test.unlink()
-    # --- Android overrides -------------------------------------------------
+    patch_android()
+    patch_ios()
+    patch_macos()
+    patch_desktop()
+    ensure_zip()
+    run("flutter", "pub", "get")
+    print("\nSetup done. Next: python3 tool/build.py apk|windows|linux|macos|ios\n")
+
+
+# ----------------------------------------------------------------- Android ---
+def patch_android():
     ov = ROOT / "android_overrides"
     main = ROOT / "android/app/src/main"
     shutil.copy(ov / "AndroidManifest.xml", main / "AndroidManifest.xml")
@@ -57,14 +90,82 @@ def setup():
         g = ROOT / "android/app" / name
         if not g.exists():
             continue
-        s = g.read_text()
+        s = g.read_text(encoding="utf-8")
         s = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 24", s)
         if "useLegacyPackaging" not in s:
             s = re.sub(r"android\s*\{", "android {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n", s, count=1)
-        g.write_text(s)
-    ensure_zip()
-    run("flutter", "pub", "get")
-    print("\nSetup done. Next: python3 tool/build.py apk\n")
+        _write(g, s)
+
+
+# --------------------------------------------------------------------- iOS ---
+def patch_ios():
+    info_path = ROOT / "ios/Runner/Info.plist"
+    info = plistlib.loads(info_path.read_bytes())
+    info["CFBundleDisplayName"] = "CRTodi"
+    info["CFBundleName"] = "CRTodi"
+    # file_picker (FileType.image / FileType.video) uses the photo library picker.
+    info["NSPhotoLibraryUsageDescription"] = (
+        "CRTodi uses your photo library to choose images such as channel watermarks and adverts.")
+    # Sync between devices discovers peers over UDP broadcast / HTTP on the LAN.
+    info["NSLocalNetworkUsageDescription"] = (
+        "CRTodi uses your local network to sync watch history and YourTV channels "
+        "between your devices on the same Wi-Fi.")
+    info_path.write_bytes(plistlib.dumps(info))
+
+    framework_info = ROOT / "ios/Flutter/AppFrameworkInfo.plist"
+    if framework_info.exists():
+        d = plistlib.loads(framework_info.read_bytes())
+        if "MinimumOSVersion" in d:
+            d["MinimumOSVersion"] = "15.0"
+            framework_info.write_bytes(plistlib.dumps(d))
+
+    # serious_python's Python runtime requires iOS 15+.
+    pbx_path = ROOT / "ios/Runner.xcodeproj/project.pbxproj"
+    pbx = pbx_path.read_text(encoding="utf-8")
+    pbx = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [\d.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;", pbx)
+    _write(pbx_path, pbx)
+
+
+# ------------------------------------------------------------------- macOS ---
+def patch_macos():
+    cfg_path = ROOT / "macos/Runner/Configs/AppInfo.xcconfig"
+    cfg = cfg_path.read_text(encoding="utf-8")
+    cfg = re.sub(r"(?m)^PRODUCT_NAME\s*=.*$", "PRODUCT_NAME = CRTodi", cfg)
+    _write(cfg_path, cfg)
+
+    # serious_python's Python runtime requires macOS 12+.
+    pbx_path = ROOT / "macos/Runner.xcodeproj/project.pbxproj"
+    pbx = pbx_path.read_text(encoding="utf-8")
+    pbx = re.sub(r"MACOSX_DEPLOYMENT_TARGET = [\d.]+;", "MACOSX_DEPLOYMENT_TARGET = 12.0;", pbx)
+    _write(pbx_path, pbx)
+
+    # Sandboxed macOS apps need explicit entitlements for networking (internet
+    # + local Python host on loopback + LAN sync) and for open/save panels.
+    for name in ("DebugProfile.entitlements", "Release.entitlements"):
+        ent_path = ROOT / "macos/Runner" / name
+        ent = plistlib.loads(ent_path.read_bytes())
+        ent["com.apple.security.app-sandbox"] = True
+        ent["com.apple.security.network.client"] = True
+        ent["com.apple.security.network.server"] = True
+        ent["com.apple.security.files.user-selected.read-write"] = True
+        ent_path.write_bytes(plistlib.dumps(ent))
+
+
+# -------------------------------------------------------- Windows / Linux ----
+def patch_desktop():
+    main_cpp = ROOT / "windows/runner/main.cpp"
+    if main_cpp.exists():
+        s = main_cpp.read_text(encoding="utf-8")
+        s = s.replace('window.Create(L"crtodi"', 'window.Create(L"CRTodi"')
+        _write(main_cpp, s)
+    app_cc = ROOT / "linux/runner/my_application.cc"
+    if app_cc.exists():
+        s = app_cc.read_text(encoding="utf-8")
+        s = s.replace('gtk_header_bar_set_title(header_bar, "crtodi")',
+                      'gtk_header_bar_set_title(header_bar, "CRTodi")')
+        s = s.replace('gtk_window_set_title(window, "crtodi")',
+                      'gtk_window_set_title(window, "CRTodi")')
+        _write(app_cc, s)
 
 
 def ensure_zip():
@@ -77,13 +178,53 @@ def ensure_zip():
             f.writestr("placeholder.txt", "run: python3 tool/build.py package-python")
 
 
+def _flutter_root():
+    exe = shutil.which("flutter") or "flutter"
+    try:
+        out = subprocess.check_output([exe, "--version", "--machine"], text=True,
+                                      stderr=subprocess.DEVNULL)
+        return Path(json.loads(out)["flutterRoot"])
+    except Exception:
+        return None
+
+
+def ensure_podfile(target):
+    """Create (or fix) the CocoaPods Podfile for iOS/macOS.
+
+    media_kit only ships podspecs, so Flutter uses both SwiftPM (serious_python)
+    and CocoaPods. Flutter's stock iOS Podfile has `platform :ios` commented
+    out and serious_python needs iOS 15 / macOS 12, so write it ourselves before
+    the Xcode build (the Flutter tool keeps an existing Podfile and adds the
+    Pods xcconfig includes during the build).
+    """
+    podfile = ROOT / target / "Podfile"
+    if not podfile.exists():
+        root = _flutter_root()
+        tpl_name = "Podfile-ios" if target == "ios" else "Podfile-macos"
+        tpl = root / "packages/flutter_tools/templates/cocoapods" / tpl_name if root else None
+        if not tpl or not tpl.exists():
+            sys.exit(f"Cannot find Flutter's {tpl_name} template to create {podfile}")
+        _write(podfile, tpl.read_text(encoding="utf-8"))
+    text = podfile.read_text(encoding="utf-8")
+    if target == "ios":
+        line, pattern = "platform :ios, '15.0'", r"(?m)^\s*#?\s*platform :ios.*$"
+    else:
+        line, pattern = "platform :osx, '12.0'", r"(?m)^\s*#?\s*platform :osx.*$"
+    if re.search(pattern, text):
+        text = re.sub(pattern, line, text, count=1)
+    else:
+        text = line + "\n\n" + text
+    _write(podfile, text)
+
+
+# ------------------------------------------------------------------ Python ---
 def package_python(platform):
     """Bundle python_host (+ certifi) with serious_python.
 
     serious_python >= 6 stages the processed app into SERIOUS_PYTHON_APP and the
     pip-installed packages into SERIOUS_PYTHON_SITE_PACKAGES. Both variables must
     also be present during `flutter build`, because the platform build scripts
-    (Android Gradle, Windows/Linux CMake, macOS/iOS podspec) bundle those dirs.
+    (Android Gradle, Windows/Linux CMake, macOS/iOS podspec/SPM) bundle those dirs.
     """
     app = ROOT / "build/python_app"
     site = ROOT / "build/site-packages"
@@ -93,11 +234,14 @@ def package_python(platform):
         "SERIOUS_PYTHON_APP": str(app),
         "SERIOUS_PYTHON_SITE_PACKAGES": str(site),
     }
+    if platform == "iOS":
+        env["SERIOUS_PYTHON_BUNDLE_ID"] = BUNDLE_ID
     run("dart", "run", "serious_python:main", "package", "python_host",
         "-p", platform, "-r", "certifi", env=env)
     return env
 
 
+# ------------------------------------------------------------------ builds ---
 def apk():
     setup()
     env = package_python("Android")
@@ -106,12 +250,50 @@ def apk():
     print(f"\nAPK ready: {out}\n")
 
 
-def desktop():
+def _require_host(target):
+    host = HOST_TARGET.get(sys.platform, sys.platform)
+    if host != target:
+        sys.exit(f"{target} builds must be run on {target} (current host: {host}).")
+
+
+def desktop(target=None):
+    target = target or HOST_TARGET.get(sys.platform)
+    if target not in FLUTTER_TARGET:
+        sys.exit(f"Unsupported desktop target: {sys.platform}")
+    _require_host(target)
     setup()
-    plat = {"win32": "Windows", "darwin": "Darwin", "linux": "Linux"}[sys.platform]
-    env = package_python(plat)
-    target = {"win32": "windows", "darwin": "macos", "linux": "linux"}[sys.platform]
-    run("flutter", "build", target, "--release", env=env)
+    if target == "macos":
+        ensure_podfile(target)
+    env = package_python(SERIOUS_PYTHON_PLATFORM[target])
+    run("flutter", "build", FLUTTER_TARGET[target], "--release", env=env)
+    if target == "windows":
+        print(f"\nWindows build ready: {ROOT / 'build/windows/x64/runner/Release'}\n")
+    elif target == "linux":
+        print(f"\nLinux build ready: {ROOT / 'build/linux/x64/release/bundle'}\n")
+    else:
+        print(f"\nmacOS app ready: {ROOT / 'build/macos/Build/Products/Release/CRTodi.app'}\n")
+
+
+def ios():
+    _require_host("macos")
+    setup()
+    ensure_podfile("ios")
+    env = package_python("iOS")
+    run("flutter", "build", "ios", "--release", "--no-codesign", env=env)
+    app = ROOT / "build/ios/iphoneos/Runner.app"
+    if not app.exists():
+        sys.exit(f"iOS build did not produce {app}")
+    ipa_dir = ROOT / "build/ios/ipa"
+    payload = ipa_dir / "Payload"
+    shutil.rmtree(payload, ignore_errors=True)
+    payload.mkdir(parents=True)
+    shutil.copytree(app, payload / "Runner.app", symlinks=True)
+    out = ipa_dir / "CRTodi-ios-unsigned.ipa"
+    if out.exists():
+        out.unlink()
+    run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(payload), str(out))
+    print(f"\nUnsigned iOS IPA ready: {out}")
+    print("Sign it with your Apple developer certificate (Xcode, Sideloadly, AltStore...) to install on a device.\n")
 
 
 if __name__ == "__main__":
@@ -120,8 +302,12 @@ if __name__ == "__main__":
         setup()
     elif cmd == "apk":
         apk()
+    elif cmd in ("windows", "linux", "macos"):
+        desktop(cmd)
     elif cmd == "desktop":
         desktop()
+    elif cmd == "ios":
+        ios()
     elif cmd == "package-python":
         package_python(sys.argv[2] if len(sys.argv) > 2 else "Android")
     else:

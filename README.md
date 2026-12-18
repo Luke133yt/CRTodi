@@ -18,8 +18,9 @@
 
 ## What is CRTodi?
 
-**CRTodi** is a reworked, CRT-flavoured take on Kodi — hence the name: *Kodi* with a **CRT** heart. One Flutter
-codebase gives you a single app for **Android phones, Android TV / Google TV / Fire TV, Windows, Linux and macOS**.
+**CRTodi** is a reworked, CRT-flavoured take on Kodi - hence the name: *Kodi* with a **CRT** heart. One Flutter
+codebase gives you a single app for **Android phones, Android TV / Google TV / Fire TV, iPhone and iPad, Windows,
+Linux and macOS**.
 It runs existing **Kodi video add-ons** through an embedded Python host, presents them with a modern home screen
 and player, and turns them into live television with **YourTV** and **GuideTV**.
 
@@ -100,11 +101,21 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
 
 Grab the latest build from the **[Releases page](https://github.com/Luke133yt/CRTodi/releases)**.
 
-- **Android phone**: install the APK.
+- **Android phone**: install `CRTodi-<version>.apk` (Android 7.0 / API 24+).
 - **Android TV / Google TV / Fire TV**: install the same APK. Enable developer options and ADB debugging, then
   `adb connect <tv-ip>` and `adb install <file>.apk`, or sideload it with *Send files to TV*. It appears in the TV
   launcher and is fully remote-friendly (D-pad arrows move, OK selects, Back/ESC goes back).
-- **Desktop**: build Windows, Linux or macOS locally with `python3 tool/build.py desktop` (see [Build from source](#build-from-source)).
+- **Windows**: download `CRTodi-<version>-windows-x64.zip`, extract it and run `crtodi.exe`. The build is unsigned,
+  so SmartScreen may ask you to confirm the first launch (*More info -> Run anyway*).
+- **Linux**: download `CRTodi-<version>-linux-x64.tar.gz`, extract it and run `./CRTodi/crtodi`. You need
+  `libmpv` and `libepoxy` installed by your distribution (for example `sudo apt install libmpv2 libepoxy0` on
+  Debian/Ubuntu) plus a working GL/GPU driver.
+- **macOS**: download `CRTodi-<version>-macos.zip`, extract `CRTodi.app` and move it to Applications. Requires
+  macOS 12 Monterey or later. The app is not notarised: right-click *Open* the first time, or run
+  `xattr -dr com.apple.quarantine CRTodi.app`.
+- **iOS / iPadOS**: download `CRTodi-<version>-ios-unsigned.ipa` (requires iOS 15+). CI has no Apple signing
+  certificate, so the IPA is unsigned: sign it with your own Apple ID / developer certificate using Xcode,
+  Sideloadly, AltStore or similar before installing.
 
 > **ZIP add-ons:** installing add-ons from a `.zip` file may require the **full release** build, because the embedded
 > Python add-on engine is bundled with it. If a ZIP install still fails, it is likely an add-on compatibility issue:
@@ -168,9 +179,19 @@ flutter run -d windows               # or linux / macos / <android-device-id>
 # Android APK (phone + TV in one file)
 python3 tool/build.py apk            # -> build/app/outputs/flutter-apk/app-release.apk
 
-# Desktop release build for the current OS
+# Desktop release for the current OS
 python3 tool/build.py desktop
+
+# Or target one platform explicitly (run on that OS)
+python3 tool/build.py windows        # -> build/windows/x64/runner/Release
+python3 tool/build.py linux          # -> build/linux/x64/release/bundle
+python3 tool/build.py macos          # -> build/macos/Build/Products/Release/CRTodi.app
+python3 tool/build.py ios            # -> build/ios/ipa/CRTodi-ios-unsigned.ipa (macOS + Xcode, no codesign)
 ```
+
+Linux builds also need `libmpv-dev` and `libepoxy-dev` (`sudo apt install clang cmake ninja-build pkg-config
+libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev` on Ubuntu). The GitHub Actions workflow builds
+all five platforms and attaches the artifacts to every `v*` tag release.
 
 ### Tests
 
