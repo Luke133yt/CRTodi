@@ -1,0 +1,13 @@
+{
+  "name": "Anni 2000",
+  "description": "Cartoni e serie cult degli anni 2000 da rivedere in TV.",
+  "country": "Italy",
+  "author": "Luke133",
+  "shows": [
+    {"title": "Detective Conan", "type": "tv", "year": 1996},
+    {"title": "Dragon Ball", "type": "tv", "year": 1986},
+    {"title": "I Simpson", "type": "tv", "year": 1989},
+    {"title": "Yu-Gi-Oh!", "type": "tv", "year": 2000},
+    {"title": "Pokémon", "type": "tv", "year": 1997}
+  ]
+}

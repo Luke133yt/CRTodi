@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.crtodi.demo" name="CRTodi Demo" version="1.0.0" provider-name="CRTodi">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Free test videos to try CRTodi</summary>
+    <description lang="en_GB">Public test media (Blender open movies, Google sample videos and HLS test streams) so you can try the player, YourTV and LiveTV without installing any other add-on.</description>
+  </extension>
+</addon>

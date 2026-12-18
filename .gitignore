@@ -1,0 +1,40 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+pubspec.lock
+*.iml
+.idea/
+.vscode/
+
+# generated platform folders are created by setup.sh / setup.bat (flutter create)
+/android/
+/windows/
+/linux/
+/macos/
+/ios/
+/web/
+
+# python
+__pycache__/
+*.pyc
+python_host/tests/__pycache__/
+/kodi_data/
+key.properties
+*.jks
+
+# local scratch / logs
+/tmpdata/
+/log.txt
+*.tmp
+*.tmp.*
+
+# generated
+/app/
+/build/
+/android/
+/windows/
+/linux/
+/macos/
