@@ -266,6 +266,17 @@ class BroadcastController extends ChangeNotifier {
       // resumes exactly where the broadcast would be.
       final offset = DateTime.now().difference(np.showStart).inMilliseconds;
       final startMs = offset > 0 ? offset : 0;
+      // Learn the real duration on first play to improve scheduling accuracy.
+      if (!_learned) {
+        _learned = true;
+        player.stream.duration.listen((d) {
+          if (d.inMilliseconds > 0 && _show != null && _episode != null) {
+            _show!.knownDurationSec = d.inSeconds;
+            _episode!.durationSec = d.inSeconds;
+            store.touch(channel);
+          }
+        }, onError: (_) {});
+      }
       await _open(stream, startMs);
       if (_disposed || run != _runId) return;
       _failures = 0;

@@ -9,7 +9,7 @@ import '../core/i18n.dart';
 import '../core/links.dart';
 import '../core/platform_info.dart';
 import '../core/settings.dart';
-import '../library/community.dart';
+
 import '../library/history.dart';
 import '../library/recommendations.dart';
 import '../library/tmdb.dart';
@@ -24,7 +24,7 @@ import '../yourtv/yourtv_store.dart';
 import 'directory_screen.dart';
 
 /// Nuvio / Stremio style home: hero banner, trending from TMDB, personalised
-/// Trakt recommendations (when connected), community lists, continue watching
+/// Trakt recommendations (when connected), continue watching
 /// and the user's own TV channels.
 class HomeScreen extends StatefulWidget {
   final void Function(String tabId) goTo;
@@ -55,14 +55,12 @@ class _HomeScreenState extends State<HomeScreen> {
     RecommendationService recs,
     HistoryStore history,
     TraktService trakt,
-    CommunityService community,
   ) {
     if (!host.ready || _requested) return;
     _requested = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       recs.refresh(history, host);
-      community.load();
       if (trakt.connected) trakt.refreshRecommendations();
     });
   }
@@ -94,11 +92,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refresh(AppSettings settings, TraktService trakt,
-      CommunityService community, HistoryStore history, AddonHost host) async {
+      HistoryStore history, AddonHost host) async {
     final recs = context.read<RecommendationService>();
     await Future.wait([
       recs.refresh(history, host, force: true),
-      community.load(force: true),
       if (trakt.connected) trakt.refreshRecommendations(force: true),
     ]);
     if (mounted) {
@@ -108,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Resolves a title (trending / Trakt / community) through the installed
+  /// Resolves a title (trending / Trakt) through the installed
   /// on-demand add-ons and opens its listing or plays it.
   Future<void> _openTitle({
     required String title,
@@ -315,10 +312,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final yourtv = context.watch<YourTvStore>();
     final settings = context.watch<AppSettings>();
     final trakt = context.watch<TraktService>();
-    final community = context.watch<CommunityService>();
+
 
     if (host.ready) {
-      _scheduleLoads(host, recs, history, trakt, community);
+      _scheduleLoads(host, recs, history, trakt);
       _maybeLoadTrending(settings);
     }
 
@@ -397,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => _refresh(settings, trakt, community, history, host),
+      onRefresh: () => _refresh(settings, trakt, history, host),
       child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
@@ -576,31 +573,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ],
-          // Community lists fetched from the GitHub repository.
-          SectionRow(
-            title: context.tr('Community shows'),
-            height: 154,
-            trailing: community.loading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : IconButton(
-                    tooltip: context.tr('Reload'),
-                    icon: const Icon(Icons.refresh, size: 20),
-                    onPressed: () => community.load(force: true),
-                  ),
-            children: [
-              if (community.lists.isEmpty)
-                _CommunityInfoCard(loading: community.loading)
-              else
-                for (final l in community.lists)
-                  _CommunityListCard(
-                    list: l,
-                    onTap: () => _openCommunityList(l),
-                  ),
-            ],
-          ),
           SectionRow(
             title: context.tr('Your TV'),
             height: 150,
@@ -830,40 +802,6 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
-class _CommunityInfoCard extends StatelessWidget {
-  final bool loading;
-  const _CommunityInfoCard({required this.loading});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 330,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: CrtColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CrtColors.surfaceHigh),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(context.tr('No community lists loaded yet'),
-            style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text(
-            loading
-                ? context.tr('Loading community shows...')
-                : context.tr(
-                    'Add your own list on GitHub under CommunityTV/<Country>/<Username>/, or browse the repository.'),
-            style: const TextStyle(color: CrtColors.textDim, fontSize: 12)),
-        const SizedBox(height: 8),
-        ExternalLink(
-          url: kCommunityUrl,
-          label: context.tr('Open community repository'),
-          icon: Icons.open_in_new,
-        ),
-      ]),
-    );
-  }
-}
 
 class _CommunityListCard extends StatelessWidget {
   final CommunityList list;

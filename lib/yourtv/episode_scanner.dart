@@ -57,13 +57,21 @@ class EpisodeScanner {
   int _calls = 0;
 
   EpisodeScanner(this.host,
-      {this.maxCalls = 40, this.maxEpisodes = 400, this.maxDepth = 3});
+      {this.maxCalls = 60, this.maxEpisodes = 1000, this.maxDepth = 4});
 
   Future<List<EpisodeRef>> scan(String folderUrl,
       {CancelToken? cancel, void Function(int found)? onProgress}) async {
     final out = <EpisodeRef>[];
     final seen = <String>{};
     await _walk(folderUrl, 0, out, seen, cancel, onProgress, 0);
+    // Sort episodes by season/episode if we have that info, otherwise keep listing order
+    final haveSeasons = out.any((e) => e.season > 0);
+    if (haveSeasons) {
+      out.sort((a, b) {
+        if (a.season != b.season) return a.season.compareTo(b.season);
+        return a.episode.compareTo(b.episode);
+      });
+    }
     return out;
   }
 

@@ -6,15 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../addons/addon_host.dart';
+import '../addons/search_utils.dart';
 import '../core/i18n.dart';
 import '../core/settings.dart';
 import '../core/storage.dart';
+import '../library/community.dart';
 import '../library/tmdb.dart';
 import '../ui/dialogs.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../yourtv/episode_scanner.dart';
-import '../yourtv/models.dart';
+import '../yourtv/models.dart'
 import '../yourtv/yourtv_store.dart';
 import 'directory_screen.dart';
 import 'timetable_screen.dart';
@@ -134,6 +136,67 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         startUrl: startUrl,
         randomStartPending: mode == ShowMode.randomEpisode)));
     _save();
+  }
+
+  Future<void> _importFromCommunityTV() async {
+    final community = context.read<CommunityService>();
+    if (community.loading) {
+      showNotice(context, context.tr('Loading community lists...'));
+      return;
+    }
+    if (community.lists.isEmpty) {
+      final ok = await confirm(context, context.tr('No community lists cached. Download from GitHub?'));
+      if (!ok || !mounted) return;
+      await community.load(force: true);
+      if (!mounted) return;
+    }
+    if (community.lists.isEmpty) {
+      showNotice(context, context.tr('No community lists available.'));
+      return;
+    }
+    final i = await pickOne(context, context.tr('Choose a community list to import as a channel'), [
+      for (final l in community.lists) '${l.country} · ${l.username} · ${l.name} (${l.shows.length} shows)',
+    ]);
+    if (i == null || !mounted) return;
+    final list = community.lists[i];
+    await _createChannelFromCommunityList(list);
+  }
+
+  Future<void> _createChannelFromCommunityList(CommunityList list) async {
+    final host = context.read<AddonHost>();
+    final addedShows = <ShowEntry>[];
+    for (final cs in list.shows) {
+      final hit = await findTitleInAddons(
+        host,
+        title: cs.title,
+        mediaType: cs.type,
+        year: cs.year,
+        budget: const Duration(seconds: 15),
+      );
+      if (hit != null) {
+        final source = ShowSource(addonId: hit.addonId, url: hit.item.url, isFolder: hit.item.folder);
+        final mode = cs.type == 'tv' ? ShowMode.nextEpisode : ShowMode.single;
+        addedShows.add(ShowEntry(
+          title: cs.title,
+          art: hit.item.art,
+          source: source,
+          mode: mode,
+          randomStartPending: mode == ShowMode.randomEpisode,
+        ));
+      }
+    }
+    if (!mounted) return;
+    if (addedShows.isEmpty) {
+      showNotice(context, context.tr('None of the shows in this list were found in your installed add-ons.'));
+      return;
+    }
+    setState(() {
+      _c.shows.addAll(addedShows);
+      _c.name = list.name;
+      _c.color = 0xFF4FE3C1;
+    });
+    _save();
+    showNotice(context, context.tr('Imported {n} shows from "{name}"', {'n': '${addedShows.length}', 'name': list.name}));
   }
 
   Future<void> _addAd() async {
@@ -631,7 +694,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
               ),
           ]),
           const Divider(height: 36),
-          _header(context.tr('Shows'), _addShow),
+          _header(context.tr('Shows'), _addShow, extraAction: _importFromCommunityTV),
           if (_c.shows.isEmpty)
             Padding(
               padding: const EdgeInsets.all(12),
@@ -808,10 +871,15 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     return parts.join(' · ');
   }
 
-  Widget _header(String t, VoidCallback onAdd) => Row(children: [
+  Widget _header(String t, VoidCallback onAdd, {VoidCallback? extraAction}) => Row(children: [
         Expanded(
             child: Text(t,
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+        if (extraAction != null)
+          TextButton.icon(
+              onPressed: extraAction,
+              icon: const Icon(Icons.cloud_download_outlined),
+              label: Text(context.tr('Import from CommunityTV'))),
         TextButton.icon(
             onPressed: onAdd,
             icon: const Icon(Icons.add),
