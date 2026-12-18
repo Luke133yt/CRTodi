@@ -43,6 +43,11 @@ def setup():
     if not (ROOT / "android").exists():
         run("flutter", "create", ".", "--project-name", "crtodi", "--org", "dev.crtodi",
             "--platforms", "android," + {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux"))
+        # `flutter create` adds its counter template test when test/ has no
+        # widget_test.dart; it references the template app and breaks analyze/test.
+        template_test = ROOT / "test/widget_test.dart"
+        if template_test.exists():
+            template_test.unlink()
     # --- Android overrides -------------------------------------------------
     ov = ROOT / "android_overrides"
     main = ROOT / "android/app/src/main"
