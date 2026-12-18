@@ -41,6 +41,12 @@ def run(*cmd, env=None):
     # and Dart are .bat shims, and plain CreateProcess / cmd lookup can miss
     # them depending on PATH and PATHEXT.
     exe = shutil.which(str(cmd[0])) or str(cmd[0])
+    # Windows is case-insensitive, but shutil.which builds candidates from
+    # PATHEXT (".EXE"). Dart's native-asset hook runner treats an executable
+    # path ending in uppercase ".EXE" as missing its extension and appends
+    # ".exe" again ("dart.EXE.exe"). Normalize the extension to lowercase.
+    if os.name == "nt" and exe.lower().endswith(".exe"):
+        exe = exe[:-4] + ".exe"
     argv = [exe] + [str(c) for c in cmd[1:]]
     print("+", " ".join(map(str, cmd)), flush=True)
     e = dict(os.environ)
@@ -238,6 +244,13 @@ def package_python(platform):
         env["SERIOUS_PYTHON_BUNDLE_ID"] = BUNDLE_ID
     run("dart", "run", "serious_python:main", "package", "python_host",
         "-p", platform, "-r", "certifi", env=env)
+    if platform in ("iOS", "Darwin"):
+        # `package` stages the Python runtime into serious_python_darwin's
+        # SwiftPM package and writes a cache-bust key; SwiftPM reads it as
+        # SP_NATIVE_SET from the environment during `flutter build`.
+        key_file = ROOT / "build/.serious_python_spm_key"
+        if key_file.exists():
+            env["SP_NATIVE_SET"] = key_file.read_text(encoding="utf-8").strip()
     return env
 
 
