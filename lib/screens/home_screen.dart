@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../addons/addon_host.dart';
 import '../addons/search_utils.dart';
 import '../core/i18n.dart';
-import '../core/links.dart';
 import '../core/platform_info.dart';
 import '../core/settings.dart';
 
@@ -223,72 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _openCommunityList(CommunityList list) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(list.name),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 460),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (list.description.isNotEmpty) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(list.description,
-                    style: const TextStyle(color: CrtColors.textDim)),
-              ),
-            ],
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                  '${list.country} · ${list.username} · ${ctx.tr('{n} shows', {'n': '${list.shows.length}'})}',
-                  style: const TextStyle(
-                      color: CrtColors.accent,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12)),
-            ),
-            const SizedBox(height: 8),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final s in list.shows)
-                    ListTile(
-                      dense: true,
-                      leading: Icon(
-                          s.type == 'movie'
-                              ? Icons.movie_outlined
-                              : Icons.tv_outlined,
-                          size: 20),
-                      title: Text(s.title),
-                      subtitle: Text([
-                        s.type == 'movie'
-                            ? ctx.tr('Movie')
-                            : ctx.tr('Series'),
-                        if (s.year != null) '${s.year}',
-                        if (s.note.isNotEmpty) s.note,
-                      ].join(' · ')),
-                      trailing: const Icon(Icons.play_arrow, color: CrtColors.accent),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _openTitle(
-                            title: s.title, type: s.type, year: s.year);
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(ctx.tr('Close'))),
-        ],
-      ),
-    );
-  }
+
 
   String _mediaMeta(String type, int? year, double rating) {
     final parts = <String>[
@@ -803,60 +737,7 @@ class _InfoCard extends StatelessWidget {
 }
 
 
-class _CommunityListCard extends StatelessWidget {
-  final CommunityList list;
-  final VoidCallback onTap;
-  const _CommunityListCard({required this.list, required this.onTap});
 
-  @override
-  Widget build(BuildContext context) {
-    return FocusCard(
-      onTap: onTap,
-      builder: (_, __) => Container(
-        width: 250,
-        height: 136,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: CrtColors.surface,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              CrtColors.accent.withValues(alpha: 0.16),
-              CrtColors.surface,
-            ],
-          ),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.groups_outlined, size: 18, color: CrtColors.accent),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text('${list.country} · ${list.username}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: CrtColors.textDim, fontSize: 11.5)),
-            ),
-          ]),
-          const Spacer(),
-          Text(list.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 2),
-          Text(
-              list.description.isNotEmpty
-                  ? list.description
-                  : context.tr('{n} shows', {'n': '${list.shows.length}'}),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: CrtColors.textDim, fontSize: 12)),
-        ]),
-      ),
-    );
-  }
-}
 
 class _ChannelChip extends StatelessWidget {
   final int number;

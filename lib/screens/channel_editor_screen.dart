@@ -16,7 +16,7 @@ import '../ui/dialogs.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../yourtv/episode_scanner.dart';
-import '../yourtv/models.dart'
+import '../yourtv/models.dart';
 import '../yourtv/yourtv_store.dart';
 import 'directory_screen.dart';
 import 'timetable_screen.dart';
@@ -176,9 +176,10 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       if (hit != null) {
         final source = ShowSource(addonId: hit.addonId, url: hit.item.url, isFolder: hit.item.folder);
         final mode = cs.type == 'tv' ? ShowMode.nextEpisode : ShowMode.single;
+        final art = hit.item.art['fanart'] ?? hit.item.art['poster'] ?? hit.item.art['thumb'];
         addedShows.add(ShowEntry(
           title: cs.title,
-          art: hit.item.art,
+          art: art?.isNotEmpty == true ? art : null,
           source: source,
           mode: mode,
           randomStartPending: mode == ShowMode.randomEpisode,
