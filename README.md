@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/banner_large.png" alt="CRTodi" width="100%">
+  <img src="assets/branding/logo.png" alt="CRTodi Logo" width="256" height="256">
 </p>
 
 <p align="center">
@@ -12,6 +12,8 @@
   <a href="https://github.com/Luke133yt/CRTodi/releases"><img alt="Releases" src="https://img.shields.io/github/v/release/Luke133yt/CRTodi?display_name=tag&style=flat-square"></a>
   <a href="https://github.com/Luke133yt/CRTodi/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Luke133yt/CRTodi/build.yml?style=flat-square"></a>
   <a href="CommunityTV"><img alt="CommunityTV" src="https://img.shields.io/badge/Community-share_your_shows-4fe3c1?style=flat-square"></a>
+  <a href="https://github.com/Luke133yt/CRTodi/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Luke133yt/CRTodi/total?style=flat-square&color=4fe3c1&label=Total%20Downloads"></a>
+  <a href="https://github.com/Luke133yt/CRTodi/releases/latest"><img alt="Latest Release Downloads" src="https://img.shields.io/github/downloads/Luke133yt/CRTodi/latest/total?style=flat-square&color=4fe3c1&label=Latest%20Downloads"></a>
 </p>
 
 ---
@@ -105,7 +107,8 @@ Grab the latest build from the **[Releases page](https://github.com/Luke133yt/CR
 - **Android TV / Google TV / Fire TV**: install the same APK. Enable developer options and ADB debugging, then
   `adb connect <tv-ip>` and `adb install <file>.apk`, or sideload it with *Send files to TV*. It appears in the TV
   launcher and is fully remote-friendly (D-pad arrows move, OK selects, Back/ESC goes back).
-- **Windows**: download `CRTodi-<version>-windows-x64.zip`, extract it and run `crtodi.exe`. The build is unsigned,
+- **Windows**: download `CRTodi-<version>-windows-x64-setup.exe` (installer) or `CRTodi-<version>-windows-x64.zip` (portable).
+  Run the installer and follow the wizard, or extract the zip and run `crtodi.exe`. The build is unsigned,
   so SmartScreen may ask you to confirm the first launch (*More info -> Run anyway*).
 - **Linux**: download `CRTodi-<version>-linux-x64.tar.gz`, extract it and run `./CRTodi/crtodi`. You need
   `libmpv` and `libepoxy` installed by your distribution (for example `sudo apt install libmpv2 libepoxy0` on

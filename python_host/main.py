@@ -12,7 +12,19 @@ environment:
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# When run via embedded Python (serious_python), __file__ may not be defined
+# and sys.argv[0] may be '-c'. The app directory is added to PYTHONPATH by
+# serious_python, so we can locate it via an importable package.
+try:
+    import crtodi_host
+    HERE = os.path.dirname(os.path.dirname(crtodi_host.__file__))
+except Exception:
+    # Fallback for development (system Python): use __file__ or sys.argv[0]
+    if '__file__' in globals():
+        HERE = os.path.dirname(os.path.abspath(__file__))
+    else:
+        HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
+
 SHIM = os.path.join(HERE, 'kodi')
 for p in (HERE, SHIM):
     if p not in sys.path:

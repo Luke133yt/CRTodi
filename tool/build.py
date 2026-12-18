@@ -4,6 +4,7 @@
   python3 tool/build.py setup            # flutter create (all platforms) + patches + pub get
   python3 tool/build.py apk              # Android APK (phone + Android TV)
   python3 tool/build.py windows          # Windows desktop release (run on Windows)
+  python3 tool/build.py windows-installer # Windows installer (run on Windows, needs Inno Setup)
   python3 tool/build.py linux            # Linux desktop release (run on Linux)
   python3 tool/build.py macos            # macOS release (run on macOS)
   python3 tool/build.py ios              # unsigned iOS IPA (run on macOS + Xcode)
@@ -13,6 +14,7 @@
 Needs: Flutter >= 3.27 on PATH, Python 3 (for packaging), and the toolchain for
 the target platform (Android SDK, Visual Studio, clang/cmake/GTK + libmpv,
 or Xcode). `flutter doctor` should be green for the current OS.
+For Windows installer: Inno Setup 6 (iscc) on PATH.
 """
 import json, os, plistlib, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
@@ -309,6 +311,28 @@ def ios():
     print("Sign it with your Apple developer certificate (Xcode, Sideloadly, AltStore...) to install on a device.\n")
 
 
+def windows_installer():
+    """Create Windows installer using Inno Setup."""
+    _require_host("windows")
+    if not have("iscc"):
+        sys.exit("Inno Setup (iscc) not found on PATH. Install it from https://jrsoftware.org/isinfo.php")
+    # Build the app first
+    desktop("windows")
+    # Run Inno Setup compiler
+    iss = ROOT / "tool/inno_setup.iss"
+    if not iss.exists():
+        sys.exit(f"Inno Setup script not found: {iss}")
+    dist = ROOT / "dist"
+    dist.mkdir(exist_ok=True)
+    run("iscc", str(iss))
+    # Find the generated installer
+    installers = list(dist.glob("CRTodi-*-windows-x64-setup.exe"))
+    if installers:
+        print(f"\nWindows installer ready: {installers[0]}\n")
+    else:
+        print("\nWarning: installer not found in dist/\n")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "help"
     if cmd == "setup":
@@ -317,6 +341,8 @@ if __name__ == "__main__":
         apk()
     elif cmd in ("windows", "linux", "macos"):
         desktop(cmd)
+    elif cmd == "windows-installer":
+        windows_installer()
     elif cmd == "desktop":
         desktop()
     elif cmd == "ios":
