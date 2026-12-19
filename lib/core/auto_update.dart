@@ -111,7 +111,6 @@ class AutoUpdater {
 
     // Extract using ditto
     final exeDir = path.dirname(Platform.resolvedExecutable);
-    final appName = path.basename(exeDir);
     final result = await Process.run('ditto', ['-x', '-k', archivePath, exeDir]);
     return result.exitCode == 0;
   }
