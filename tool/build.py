@@ -19,6 +19,19 @@ For Windows installer: Inno Setup 6 (iscc) on PATH.
 import json, os, plistlib, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
+
+def get_version():
+    """Read version from pubspec.yaml (e.g., '1.0.3+4' -> '1.0.3')."""
+    pubspec = ROOT / "pubspec.yaml"
+    if pubspec.exists():
+        for line in pubspec.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith("version:"):
+                ver = line.split(":", 1)[1].strip().split("+")[0].strip()
+                if ver:
+                    return ver
+    return "1.0.0"
+
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
 PYVER = "3.13"
@@ -318,10 +331,14 @@ def windows_installer():
         sys.exit("Inno Setup (iscc) not found on PATH. Install it from https://jrsoftware.org/isinfo.php")
     # Build the app first
     desktop("windows")
-    # Run Inno Setup compiler
+    # Update version in ISS file
     iss = ROOT / "tool/inno_setup.iss"
     if not iss.exists():
         sys.exit(f"Inno Setup script not found: {iss}")
+    content = iss.read_text(encoding="utf-8")
+    content = re.sub(r'#define MyAppVersion\s+"[^"]+"', f'#define MyAppVersion "{get_version()}"', content)
+    iss.write_text(content, encoding="utf-8")
+    # Run Inno Setup compiler
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     run("iscc", str(iss))
