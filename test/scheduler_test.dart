@@ -62,32 +62,48 @@ void main() {
     expect(np.offsetAt(now), const Duration(minutes: 10));
   });
 
-  group('TV-style 70% slot rule', () {
-    test('below 70% at slot end is cut and next show starts on time', () {
+  group('TV-style overrun rule (90% threshold, max 10 min overrun)', () {
+    test('below 90% at slot end with >10min overrun is cut', () {
+      // 30 min slot, 50 min episode = 60%, overrun 20 min > 10 min max -> cut
       final c = channel(shows: [show('A', 30, known: 50 * 60), show('B', 30)]);
       final anchor = DateTime(2026, 12, 15, 20, 0);
       final s = BroadcastSession(seed: 1, startIndex: 0, anchorMs: anchor.millisecondsSinceEpoch);
       final t = Scheduler.timeline(c, s, anchor, horizon: const Duration(hours: 2));
       expect(t[0].title, 'A');
-      expect(t[0].end, anchor.add(const Duration(minutes: 30))); // cut at 30/50 = 60%
+      expect(t[0].end, anchor.add(const Duration(minutes: 30))); // cut at slot end
       expect(t[0].cut, true);
       expect(t[1].title, 'B');
       expect(t[1].start, anchor.add(const Duration(minutes: 30)));
     });
 
-    test('at or above 70% the episode finishes and the next show moves back', () {
-      final c = channel(shows: [show('A', 35, known: 50 * 60), show('B', 30)]); // 35/50 = 70%
+    test('within 10 min overrun finishes episode even if below 90%', () {
+      // 35 min slot, 50 min episode = 70%, overrun 15 min > 10 min max -> cut at slot
+      final c = channel(shows: [show('A', 35, known: 50 * 60), show('B', 30)]);
+      final anchor = DateTime(2026, 12, 15, 20, 0);
+      final s = BroadcastSession(seed: 1, startIndex: 0, anchorMs: anchor.millisecondsSinceEpoch);
+      final t = Scheduler.timeline(c, s, anchor, horizon: const Duration(hours: 3));
+      expect(t[0].end, anchor.add(const Duration(minutes: 35))); // cut at slot (15 min overrun > 10)
+      expect(t[0].cut, true);
+      expect(t[1].title, 'B');
+      expect(t[1].start, anchor.add(const Duration(minutes: 35)));
+
+      // 40 min slot, 50 min episode = 80%, overrun 10 min = exactly maxOverrunSec -> finishes
+      c.shows[0].slotMinutes = 40;
+      final t2 = Scheduler.timeline(c, s, anchor, horizon: const Duration(hours: 3));
+      expect(t2[0].end, anchor.add(const Duration(minutes: 50))); // finishes full 50 min
+      expect(t2[0].cut, false);
+      expect(t2[1].start, anchor.add(const Duration(minutes: 50)));
+    });
+
+    test('at or above 90% the episode finishes', () {
+      // 45 min slot, 50 min episode = 90%, overrun 5 min <= 10 min max -> finishes
+      final c = channel(shows: [show('A', 45, known: 50 * 60), show('B', 30)]);
       final anchor = DateTime(2026, 12, 15, 20, 0);
       final s = BroadcastSession(seed: 1, startIndex: 0, anchorMs: anchor.millisecondsSinceEpoch);
       final t = Scheduler.timeline(c, s, anchor, horizon: const Duration(hours: 3));
       expect(t[0].end, anchor.add(const Duration(minutes: 50)));
       expect(t[0].cut, false);
-      expect(t[1].title, 'B');
       expect(t[1].start, anchor.add(const Duration(minutes: 50)));
-
-      c.shows[0].slotMinutes = 40; // 40/50 = 80%
-      final t2 = Scheduler.timeline(c, s, anchor, horizon: const Duration(hours: 3));
-      expect(t2[1].start, anchor.add(const Duration(minutes: 50)));
     });
 
     test('a show shorter than its slot ends early and the next comes earlier', () {

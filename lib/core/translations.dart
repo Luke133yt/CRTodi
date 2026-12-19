@@ -258,6 +258,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Channel watermark': 'Watermark del canale',
     'Check for updates now': 'Controlla aggiornamenti ora',
     'Check for updates on startup': 'Controlla aggiornamenti all\'avvio',
+    'Auto-download and install updates': 'Scarica e installa aggiornamenti automaticamente',
+    'Downloads and installs updates in the background on startup': 'Scarica e installa gli aggiornamenti in background all\'avvio',
     'Community shows': 'Show della community',
     'Connect with Trakt': 'Collega con Trakt',
     'Connect your Trakt account to sync your watched progress and get better, personalised recommendations on the Home screen. Trakt is only used for on-demand content: YourTV and LiveTV are never sent to Trakt.': 'Collega il tuo account Trakt per sincronizzare i progressi di visione e ricevere consigli personalizzati migliori nella Home. Trakt viene usato solo per i contenuti on-demand: YourTV e LiveTV non vengono mai inviati a Trakt.',

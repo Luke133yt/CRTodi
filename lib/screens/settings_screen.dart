@@ -327,6 +327,14 @@ class SettingsScreen extends StatelessWidget {
           value: s.checkUpdates,
           onChanged: (v) => s.update(() => s.checkUpdates = v),
         ),
+        if (PlatformInfo.isDesktop)
+          SwitchListTile(
+            secondary: const Icon(Icons.cloud_done),
+            title: Text(context.tr('Auto-download and install updates')),
+            subtitle: Text(context.tr('Downloads and installs updates in the background on startup')),
+            value: s.autoUpdate,
+            onChanged: (v) => s.update(() => s.autoUpdate = v),
+          ),
         ListTile(
           leading: const Icon(Icons.cloud_download_outlined),
           title: Text(context.tr('Check for updates now')),

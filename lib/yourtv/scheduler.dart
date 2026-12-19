@@ -164,13 +164,13 @@ class _Block {
 ///
 /// TV-style overrun rule: a show can reserve a slot ([ShowEntry.slotMinutes]).
 /// When the reserved slot ends while the episode is still playing:
-///   - if less than 70% of the episode has aired, the episode is cut and the
-///     next show starts on time;
-///   - if at least 70% has aired, the episode is finished and the following
-///     shows are pushed back.
+///   - if the episode would finish within ~10 minutes of the slot end, let it finish;
+///   - if less than 90% of the episode has aired and it's longer than 10 min overrun, cut it;
+///   - otherwise let it finish and push following shows back.
 /// A show without a reserved slot simply plays its real duration.
 class Scheduler {
-  static const double overrunThreshold = 0.70;
+  static const double overrunThreshold = 0.90;
+  static const int maxOverrunSec = 600; // 10 minutes max overrun
 
   static int randomSeed() => Random().nextInt(0x7fffffff);
 
@@ -302,10 +302,13 @@ class Scheduler {
 
   /// TV-style slot rule: returns how long the episode actually occupies the
   /// schedule (cut at the reserved slot, or finished and overrunning).
+  /// Prefer finishing the episode if overrun is within maxOverrunSec.
   static int effectiveShowMs(ShowEntry show, int realMs) {
     if (show.slotMinutes <= 0) return realMs;
     final reserved = show.slotMinutes * 60000;
     if (realMs <= reserved) return realMs;
+    final overrunMs = realMs - reserved;
+    if (overrunMs <= maxOverrunSec * 1000) return realMs;
     final progress = reserved / realMs;
     return progress >= overrunThreshold ? realMs : reserved;
   }

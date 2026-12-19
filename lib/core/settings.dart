@@ -34,6 +34,9 @@ class AppSettings extends ChangeNotifier {
   /// Check GitHub for a newer release on startup.
   bool checkUpdates = true;
 
+  /// Automatically download and install updates in background (desktop only).
+  bool autoUpdate = false;
+
   /// Changes at every app start: YourTV uses it to pick a new random show.
   final String launchId = DateTime.now().microsecondsSinceEpoch.toString();
 
@@ -74,6 +77,7 @@ class AppSettings extends ChangeNotifier {
       traktSyncProgress = (j['traktSyncProgress'] as bool?) ?? true;
       staticTransition = (j['staticTransition'] as bool?) ?? true;
       checkUpdates = (j['checkUpdates'] as bool?) ?? true;
+      autoUpdate = (j['autoUpdate'] as bool?) ?? false;
     }
     var dirty = false;
     if (deviceId.isEmpty) {
@@ -108,6 +112,7 @@ class AppSettings extends ChangeNotifier {
         'traktSyncProgress': traktSyncProgress,
         'staticTransition': staticTransition,
         'checkUpdates': checkUpdates,
+        'autoUpdate': autoUpdate,
       });
 
   /// Applies [change] then persists and notifies listeners.

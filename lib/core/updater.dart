@@ -71,10 +71,13 @@ Future<UpdateInfo?> fetchLatestUpdate({http.Client? client}) async {
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     if (j is! Map) return null;
     if (j['draft'] == true) return null;
+    if (j['prerelease'] == true) return null;
     final tag = '${j['tag_name'] ?? ''}'.trim();
     final version = tag.replaceFirst(RegExp(r'^[vV]'), '');
     if (version.isEmpty) return null;
-    if (compareVersions(version, info.version) <= 0) return null;
+    // Use PackageInfo version for comparison (strips build metadata)
+    final currentVersion = info.version.split('+').first;
+    if (compareVersions(version, currentVersion) <= 0) return null;
     return UpdateInfo(
       version: version,
       tag: tag,

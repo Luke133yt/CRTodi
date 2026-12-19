@@ -507,13 +507,11 @@ class _YourTvPlayerScreenState extends State<YourTvPlayerScreen> {
                 tooltip: context.tr('VHS filter'),
                 onPressed: _toggleVhs),
             IconButton(
-                tooltip: isAd ? context.tr('Skip advert') : context.tr('Skip show'),
-                onPressed: isAd ? bc.skipAd : bc.skipShow,
-                icon: const Icon(Icons.skip_next)),
-            IconButton(
-                tooltip: context.tr('Shuffle the schedule'),
-                onPressed: bc.reshuffle,
-                icon: const Icon(Icons.shuffle)),
+                tooltip: context.tr('Skip advert'),
+                onPressed: isAd ? bc.skipAd : null,
+                icon: const Icon(Icons.skip_next),
+                color: isAd ? null : CrtColors.textDim,
+            ),
           ]),
         ]),
       ),
