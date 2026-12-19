@@ -45,10 +45,17 @@ class _AddonsManagerScreenState extends State<AddonsManagerScreen> {
   }
 
   Future<void> _fromZip() async {
-    final path = await FileIo.pickPath(extensions: ['zip']);
-    if (path == null || !mounted) return;
+    // Multiple zips can be picked: they are installed in the chosen order
+    // (for example a partial add-on zip followed by its complete zip).
+    final paths = await FileIo.pickPaths(extensions: ['zip']);
+    if (paths == null || paths.isEmpty || !mounted) return;
     final host = context.read<AddonHost>();
-    await _run(() async => _report(await host.installZip(path: path)));
+    await _run(() async {
+      for (final path in paths) {
+        final r = await host.installZip(path: path);
+        if (mounted) _report(r);
+      }
+    });
   }
 
   Future<void> _fromUrl() async {

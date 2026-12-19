@@ -194,8 +194,11 @@ class AddonStore(object):
                 raise ValueError('invalid addon.xml')
             dest = os.path.join(self.root, addon_id)
             with self._lock:
-                if os.path.isdir(dest):
-                    shutil.rmtree(dest, ignore_errors=True)
+                # Merge into an existing install (if any) instead of wiping it:
+                # split zips for the same add-on id (for example the Stream4Me
+                # installer zip from the project site and the stable zip from
+                # GitHub) must be installable one after the other to produce
+                # a complete add-on.
                 os.makedirs(dest, exist_ok=True)
                 real_dest = os.path.realpath(dest)
                 for info in z.infolist():

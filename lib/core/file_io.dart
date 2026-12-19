@@ -46,6 +46,16 @@ class FileIo {
     return r?.files.single.path;
   }
 
+  /// Picks one or more files (for add-on zips that must be installed in
+  /// order, e.g. a partial zip and the complete one for the same add-on).
+  static Future<List<String>?> pickPaths({List<String>? extensions}) async {
+    final r = await FilePicker.platform.pickFiles(
+      type: extensions == null ? FileType.any : FileType.custom,
+      allowedExtensions: extensions,
+    );
+    return r?.files.map((f) => f.path!).whereType<String>().toList();
+  }
+
   static Future<void> copy(String text) =>
       Clipboard.setData(ClipboardData(text: text));
 

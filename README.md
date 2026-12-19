@@ -45,6 +45,9 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
 
 ### Add-ons and player
 - Install Kodi video add-ons from a repository, a `.zip` file or a URL, with dependency resolution.
+  The "Install from file" picker accepts several zips at once; they are installed in the chosen order
+  (for example Stream4Me: the site zip first, then the stable zip from GitHub) and files are merged,
+  so split zips for the same add-on produce one complete install.
 - Browse add-ons like in Kodi; search entries (including Stream4Me's encoded search actions) open as folders.
 - Modern player: audio and subtitle tracks, playback speed, aspect ratio, resume prompt, autoplay next episode.
 - **Reliable playback start on phones**: transient media_kit/mpv diagnostics while a stream is opening no longer

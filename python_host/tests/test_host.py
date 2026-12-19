@@ -287,6 +287,31 @@ class HostTest(unittest.TestCase):
         self.assertEqual(resolved['label'], 'Resolved Title')
         self.assertEqual(resolved['url'], 'http://x/tags.mp4')
 
+    def test_09_installs_multiple_zips_for_same_addon(self):
+        # Split zips for the same add-on id (e.g. the Stream4Me installer
+        # zip from the project site and the stable zip from GitHub) must
+        # merge into one install instead of replacing each other.
+        partial_xml = FAKE_ADDON_XML.replace('plugin.video.fake', 'plugin.video.split')
+        partial = os.path.join(self.tmp, 'split_partial.zip')
+        with open(partial, 'wb') as f:
+            f.write(make_zip({
+                'plugin.video.split/addon.xml': partial_xml,
+                'plugin.video.split/partial.py': 'x = 1\n',
+            }))
+        full = os.path.join(self.tmp, 'split_full.zip')
+        with open(full, 'wb') as f:
+            f.write(make_zip({
+                'plugin.video.split/addon.xml': partial_xml,
+                'plugin.video.split/full.py': 'y = 2\n',
+            }))
+        r = self.api('POST', '/addons/install_zip', {'path': partial})
+        self.assertEqual(r['addon']['id'], 'plugin.video.split')
+        r = self.api('POST', '/addons/install_zip', {'path': full})
+        self.assertEqual(r['addon']['id'], 'plugin.video.split')
+        d = os.path.join(self.tmp, 'data', 'addons', 'plugin.video.split')
+        self.assertTrue(os.path.isfile(os.path.join(d, 'partial.py')))
+        self.assertTrue(os.path.isfile(os.path.join(d, 'full.py')))
+
 
 if __name__ == '__main__':
     unittest.main()
