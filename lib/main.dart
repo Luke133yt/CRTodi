@@ -10,7 +10,6 @@ import 'addons/addon_host.dart';
 import 'core/platform_info.dart';
 import 'core/settings.dart';
 import 'core/storage.dart';
-import 'core/auto_update.dart';
 import 'core/updater.dart';
 import 'library/community.dart';
 import 'library/history.dart';
@@ -92,19 +91,16 @@ Future<void> main() async {
     if (settings.checkUpdates) {
       unawaited(Future<void>.delayed(const Duration(seconds: 2), () async {
         try {
-          // On desktop, try auto-update in background
-          if (PlatformInfo.isDesktop && settings.autoUpdate) {
-            final installed = await AutoUpdater.downloadAndInstall();
-            if (installed) {
-              // Update was installed, app will restart
-              return;
-            }
-          }
-          // Fallback: show update dialog
           final update = await fetchLatestUpdate();
           if (update == null) return;
           final ctx = navigatorKey.currentContext;
-          if (ctx != null && ctx.mounted) await showUpdateDialog(ctx, update);
+          if (ctx != null && ctx.mounted) {
+            await showUpdateDialog(
+              ctx,
+              update,
+              autoStart: PlatformInfo.isDesktop && settings.autoUpdate,
+            );
+          }
         } catch (_) {}
       }));
     }

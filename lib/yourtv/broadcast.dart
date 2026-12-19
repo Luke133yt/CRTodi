@@ -46,6 +46,8 @@ class BroadcastController extends ChangeNotifier {
   late final PlaybackErrorGate _errorGate;
   int _errorRun = 0;
   bool _acceptErrors = false;
+  bool _playbackFailure = false;
+  bool _failCancelled = false;
   int _runId = 0;
   int _failures = 0;
   bool _disposed = false;
@@ -143,6 +145,7 @@ class BroadcastController extends ChangeNotifier {
     _wakeTimer?.cancel();
     _errorGate.reset();
     _acceptErrors = false;
+    _playbackFailure = false;
     if (_disposed) return;
     if (channel.shows.isEmpty) {
       phase = BroadcastPhase.empty;
@@ -404,6 +407,8 @@ class BroadcastController extends ChangeNotifier {
     _errorGate.reset();
     _errorRun = _runId;
     _acceptErrors = true;
+    _playbackFailure = false;
+    _failCancelled = false;
     await player.open(
       Media(
         s.url,
@@ -468,16 +473,18 @@ class BroadcastController extends ChangeNotifier {
     _failures++;
     message = msg;
     if (_failures > channel.shows.length) {
+      _wakeTimer?.cancel();
       phase = BroadcastPhase.failed;
       notifyListeners();
       return;
     }
     // Where the next show after the broken one starts in the schedule.
     final target = Scheduler.at(channel, session, DateTime.now()).nextStart;
+    _wakeTimer?.cancel();
     phase = BroadcastPhase.signalLost;
     notifyListeners();
     await Future<void>.delayed(const Duration(seconds: 4));
-    if (_disposed || run != _runId) return;
+    if (_disposed || run != _runId || _failCancelled) return;
     if (DateTime.now().isBefore(target) || Scheduler.usesTimetable(channel)) {
       await _jumpTo(target);
     } else {
@@ -549,11 +556,31 @@ class BroadcastController extends ChangeNotifier {
     if (phase != BroadcastPhase.show && phase != BroadcastPhase.starting) {
       return;
     }
+    _playbackFailure = true;
     _fail(err, _errorRun);
   }
 
   void _markPlaybackStarted() {
+    if (_disposed) return;
+    final recovering = _playbackFailure &&
+        phase == BroadcastPhase.signalLost &&
+        _errorRun == _runId;
+    if (!_acceptErrors && !recovering) return;
     _errorGate.markStarted();
+    if (!recovering) return;
+    // The startup error was a false alarm: the stream just needed longer to
+    // start (common on mobile). Cancel the pending "jump to next show" and
+    // resume the current broadcast instead of losing the signal.
+    _failCancelled = true;
+    _playbackFailure = false;
+    _failures = 0;
+    _acceptErrors = true;
+    message = '';
+    phase = _ad == null ? BroadcastPhase.show : BroadcastPhase.ads;
+    notifyListeners();
+    if (_activeEndMs > 0) {
+      _scheduleWake(DateTime.fromMillisecondsSinceEpoch(_activeEndMs), _runId);
+    }
   }
 
   void _onDuration(Duration d) {

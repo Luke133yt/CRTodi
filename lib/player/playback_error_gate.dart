@@ -9,12 +9,13 @@ import 'dart:async';
 /// `Player.open` is called. Neither is proof that playback failed or started:
 /// only actual playback progress is. A reported error is held until playback
 /// has made no progress for [grace], with extra periods tolerated while the
-/// player is still buffering so slow connections do not show a false error.
+/// player is still buffering so slow mobile connections do not show a false
+/// error before playback starts.
 class PlaybackErrorGate {
   PlaybackErrorGate({
     required this.onFailure,
-    this.grace = const Duration(seconds: 5),
-    this.maxBufferingChecks = 3,
+    this.grace = const Duration(seconds: 15),
+    this.maxBufferingChecks = 4,
   })  : assert(grace > Duration.zero),
         assert(maxBufferingChecks >= 0);
 

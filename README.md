@@ -108,8 +108,10 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
 
 ### Updates
 - On startup CRTodi checks GitHub for a newer release (ignoring prereleases and drafts) and only shows a popup when
-  there actually is a newer version, with its release notes and a button to open the release page. The check can be
-  disabled in Settings, and *Check for updates now* is always available there.
+  there actually is a newer version, with its release notes. On desktop the popup has an *Update now* button that
+  downloads the update in place and installs it with a live progress bar (the app restarts when the install
+  finishes). On mobile the popup opens the release page instead. The check can be disabled in Settings, and
+  *Check for updates now* is always available there.
 - On Windows, Linux and macOS, **Auto-download and install updates** can download a newer release in the background on
   startup and install it automatically (Android and iOS continue to show the release page for installing the APK/IPA).
 

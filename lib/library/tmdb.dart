@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../addons/text_clean.dart';
 import '../yourtv/models.dart';
 
 /// Result of a TMDB match for a show/movie.
@@ -125,9 +126,7 @@ class TmdbClient {
 
   /// Removes Kodi markup and tags such as "(ITA)" or "- Stagione 1".
   static String cleanTitle(String raw) {
-    var t = raw
-        .replaceAll(RegExp(r'\[/?(?:B|I|U|COLOR[^\]]*|LIGHT|LOWERCASE|UPPERCASE|CAPITALIZE)\]',
-            caseSensitive: false), ' ')
+    var t = cleanKodiText(raw)
         .replaceAll(RegExp(r'\{[^}]*\}'), ' ');
     t = t.replaceAll(RegExp(r'\((?:[A-Z]{2,3}|SUB[- ]?ITA|ITA)\)', caseSensitive: false), ' ');
     t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -236,7 +235,7 @@ class TmdbClient {
       }
     }
     if (overview != null && overview.trim().isNotEmpty) {
-      show.synopsis = overview.trim();
+      show.synopsis = cleanKodiText(overview);
     }
     var found = overview != null && overview.trim().isNotEmpty;
     if (id != null && type == 'tv' && show.episodes.isNotEmpty) {
@@ -251,7 +250,7 @@ class TmdbClient {
             if (e.season == s && e.episode > 0) {
               final o = map[e.episode];
               if (o != null && o.isNotEmpty) {
-                e.overview = o;
+                e.overview = cleanKodiText(o);
                 found = true;
               }
             }

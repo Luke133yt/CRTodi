@@ -1,3 +1,5 @@
+import 'text_clean.dart';
+
 class AddonInfo {
   final String id;
   final String name;
@@ -16,15 +18,15 @@ class AddonInfo {
 
   AddonInfo.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
-        name = (j['name'] as String?) ?? j['id'] as String,
+        name = cleanKodiText((j['name'] as String?) ?? j['id'] as String),
         version = (j['version'] as String?) ?? '',
         type = (j['type'] as String?) ?? 'other',
         provides = List<String>.from(j['provides'] ?? const []),
         icon = (j['icon'] as String?) ?? '',
         fanart = (j['fanart'] as String?) ?? '',
-        summary = (j['summary'] as String?) ?? '',
-        description = (j['description'] as String?) ?? '',
-        author = (j['author'] as String?) ?? '',
+        summary = cleanKodiText((j['summary'] as String?) ?? ''),
+        description = cleanKodiText((j['description'] as String?) ?? ''),
+        author = cleanKodiText((j['author'] as String?) ?? ''),
         runnable = (j['runnable'] as bool?) ?? false,
         py2 = (j['py2'] as bool?) ?? false,
         hasSettings = (j['has_settings'] as bool?) ?? false,
@@ -54,18 +56,23 @@ class KodiItem {
     this.info = const {},
   });
 
-  factory KodiItem.fromJson(Map<String, dynamic> j) => KodiItem(
-        label: (j['label'] as String?) ?? '',
-        label2: (j['label2'] as String?) ?? '',
-        url: (j['url'] as String?) ?? '',
-        folder: (j['folder'] as bool?) ?? false,
-        playable: (j['playable'] as bool?) ?? false,
-        art: {
-          for (final e in ((j['art'] as Map?) ?? const {}).entries)
-            e.key.toString(): e.value.toString()
-        },
-        info: Map<String, dynamic>.from((j['info'] as Map?) ?? const {}),
-      );
+  factory KodiItem.fromJson(Map<String, dynamic> j) {
+    final rawInfo = Map<String, dynamic>.from((j['info'] as Map?) ?? const {});
+    return KodiItem(
+      label: cleanKodiText((j['label'] as String?) ?? ''),
+      label2: cleanKodiText((j['label2'] as String?) ?? ''),
+      url: (j['url'] as String?) ?? '',
+      folder: (j['folder'] as bool?) ?? false,
+      playable: (j['playable'] as bool?) ?? false,
+      art: {
+        for (final e in ((j['art'] as Map?) ?? const {}).entries)
+          e.key.toString(): e.value.toString()
+      },
+      info: {
+        for (final e in rawInfo.entries) e.key: cleanKodiValue(e.value),
+      },
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'label': label,
@@ -116,7 +123,7 @@ class ResolvedStream {
           for (final e in ((j['headers'] as Map?) ?? const {}).entries)
             e.key.toString(): e.value.toString()
         },
-        label: (j['label'] as String?) ?? '',
+        label: cleanKodiText((j['label'] as String?) ?? ''),
         art: {
           for (final e in ((j['art'] as Map?) ?? const {}).entries)
             e.key.toString(): e.value.toString()
@@ -205,7 +212,7 @@ class SettingDef {
   SettingDef.fromJson(Map<String, dynamic> j)
       : id = (j['id'] as String?) ?? '',
         type = (j['type'] as String?) ?? 'text',
-        label = (j['label'] as String?) ?? '',
+        label = cleanKodiText((j['label'] as String?) ?? ''),
         defaultValue = (j['default'] as String?) ?? '',
         options = [
           for (final o in (j['options'] as List? ?? const []))
@@ -224,9 +231,9 @@ class RepoAddon {
 
   RepoAddon.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
-        name = (j['name'] as String?) ?? j['id'] as String,
+        name = cleanKodiText((j['name'] as String?) ?? j['id'] as String),
         version = (j['version'] as String?) ?? '',
-        summary = (j['summary'] as String?) ?? '',
+        summary = cleanKodiText((j['summary'] as String?) ?? ''),
         provider = (j['provider'] as String?) ?? '',
         installed = (j['installed'] as bool?) ?? false;
 }

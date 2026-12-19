@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import re
 import socket
 import sys
 import threading
@@ -73,6 +74,37 @@ _INFO_KEEP = ('title', 'originaltitle', 'plot', 'plotoutline', 'tagline', 'year'
               'playcount', 'sorttitle', 'status', 'votes', 'dateadded', 'lastplayed')
 
 
+_LINEBREAK_RE = re.compile(r'\[(?:cr|br)\s*/?\]', re.IGNORECASE)
+# Stream4Me and other Kodi add-ons decorate labels, synopses and metadata with
+# BBCode-like markup ([B]...[/B], [COLOR yellow]...[/COLOR], ...). It is meant
+# for Kodi's skin renderer and looks like literal garbage in CRTodi's plain
+# text widgets, so strip it once at the host boundary.
+_BBCODE_TAG_RE = re.compile(
+    r'\[/?(?:b|i|u|light|lowercase|uppercase|capitalize|'
+    r'color(?:[\s=][^\]]*)?|size(?:[\s=][^\]]*)?|'
+    r'font(?:[\s=][^\]]*)?|url(?:[\s=][^\]]*)?)\]',
+    re.IGNORECASE,
+)
+
+
+def clean_text(value):
+    if not isinstance(value, str) or not value:
+        return value
+    s = _LINEBREAK_RE.sub('\n', value)
+    s = _BBCODE_TAG_RE.sub('', s)
+    s = re.sub(r'[ \t]+', ' ', s)
+    s = re.sub(r' *\n *', '\n', s)
+    return s.strip()
+
+
+def _clean_value(value):
+    if isinstance(value, str):
+        return clean_text(value)
+    if isinstance(value, (list, tuple)):
+        return [_clean_value(x) for x in value]
+    return value
+
+
 def _json_safe(v):
     if isinstance(v, (str, int, float, bool)) or v is None:
         return v
@@ -91,7 +123,7 @@ def listitem_json(url, li, folder, addon=None):
     for k, v in li._info.items():
         lk = str(k).lower()
         if lk in _INFO_KEEP:
-            info[lk] = _json_safe(v)
+            info[lk] = _clean_value(_json_safe(v))
     dur = duration_seconds(li._info.get('duration'))
     if dur:
         info['duration'] = dur
@@ -99,11 +131,12 @@ def listitem_json(url, li, folder, addon=None):
              if not k.lower().startswith('inputstream')}
     playable = str(li._props.get('IsPlayable', li._props.get('isplayable', ''))).lower() == 'true'
     is_folder = bool(folder)
+    label = clean_text(li.getLabel()) or info.get('title', '')
     return {
-        'label': li.getLabel() or info.get('title', ''), 'label2': li.getLabel2(),
+        'label': label, 'label2': clean_text(li.getLabel2()),
         'url': url, 'folder': is_folder, 'playable': playable and not is_folder,
         'art': art, 'info': info, 'props': {k: str(v)[:200] for k, v in props.items()},
-        'context': [{'label': a, 'cmd': b} for a, b in li._ctx_menu][:12],
+        'context': [{'label': clean_text(a), 'cmd': b} for a, b in li._ctx_menu][:12],
     }
 
 
@@ -112,7 +145,7 @@ def resolved_json(url, li, addon=None):
     out = {'type': 'resolved', 'url': base, 'headers': headers, 'label': '', 'art': {},
            'info': {}, 'subtitles': [], 'drm': False, 'inputstream': ''}
     if li is not None:
-        out['label'] = li.getLabel()
+        out['label'] = clean_text(li.getLabel())
         j = listitem_json(base, li, False, addon)
         out['art'], out['info'] = j['art'], j['info']
         out['subtitles'] = list(li._subs)

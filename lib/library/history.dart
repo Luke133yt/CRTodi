@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../core/storage.dart';
+import '../addons/text_clean.dart';
 
 /// One watched item. Entries are merged between devices by [updatedAt].
 class HistoryEntry {
@@ -51,14 +52,18 @@ class HistoryEntry {
 
   factory HistoryEntry.fromJson(Map<String, dynamic> j) => HistoryEntry(
         id: j['id'] as String,
-        title: (j['title'] as String?) ?? '',
-        subtitle: j['subtitle'] as String?,
+        title: cleanKodiText((j['title'] as String?) ?? ''),
+        subtitle: j['subtitle'] == null
+            ? null
+            : cleanKodiText(j['subtitle'] as String),
         art: j['art'] as String?,
         fanart: j['fanart'] as String?,
         addonId: (j['addonId'] as String?) ?? '',
         itemUrl: (j['itemUrl'] as String?) ?? (j['id'] as String),
         parentUrl: j['parentUrl'] as String?,
-        parentTitle: j['parentTitle'] as String?,
+        parentTitle: j['parentTitle'] == null
+            ? null
+            : cleanKodiText(j['parentTitle'] as String),
         positionMs: (j['positionMs'] as num?)?.toInt() ?? 0,
         durationMs: (j['durationMs'] as num?)?.toInt() ?? 0,
         updatedAt: (j['updatedAt'] as num?)?.toInt() ?? 0,
@@ -158,14 +163,14 @@ class HistoryStore extends ChangeNotifier {
     if (e == null) {
       _entries[id] = HistoryEntry(
         id: id,
-        title: title,
-        subtitle: subtitle,
+        title: cleanKodiText(title),
+        subtitle: subtitle == null ? null : cleanKodiText(subtitle),
         art: art,
         fanart: fanart,
         addonId: addonId,
         itemUrl: id,
         parentUrl: parentUrl,
-        parentTitle: parentTitle,
+        parentTitle: parentTitle == null ? null : cleanKodiText(parentTitle),
         positionMs: positionMs,
         durationMs: durationMs,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
@@ -177,8 +182,8 @@ class HistoryStore extends ChangeNotifier {
       );
     } else {
       e
-        ..title = title
-        ..subtitle = subtitle ?? e.subtitle
+        ..title = cleanKodiText(title)
+        ..subtitle = subtitle == null ? e.subtitle : cleanKodiText(subtitle)
         ..art = art ?? e.art
         ..fanart = fanart ?? e.fanart
         ..parentUrl = parentUrl ?? e.parentUrl

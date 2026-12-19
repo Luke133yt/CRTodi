@@ -668,7 +668,7 @@ class _Welcome extends StatelessWidget {
         Row(children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.asset('assets/branding/icon.png',
+            child: Image.asset('assets/branding/logo.png',
                 width: 42,
                 height: 42,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink()),

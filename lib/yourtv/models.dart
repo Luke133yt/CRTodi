@@ -1,5 +1,7 @@
 import 'package:uuid/uuid.dart';
 
+import '../addons/text_clean.dart';
+
 const _uuid = Uuid();
 String newId() => _uuid.v4().substring(0, 8);
 
@@ -43,13 +45,14 @@ class EpisodeRef {
   String overview;
 
   EpisodeRef({
-    required this.title,
+    required String title,
     required this.url,
     this.durationSec = 0,
     this.season = 0,
     this.episode = 0,
-    this.overview = '',
-  });
+    String overview = '',
+  })  : title = cleanKodiText(title),
+        overview = cleanKodiText(overview);
 
   factory EpisodeRef.fromJson(Map<String, dynamic> j) => EpisodeRef(
         title: (j['title'] as String?) ?? '',
@@ -126,7 +129,7 @@ class ShowEntry {
 
   ShowEntry({
     String? id,
-    required this.title,
+    required String title,
     this.art,
     required this.source,
     this.mode = ShowMode.single,
@@ -139,13 +142,15 @@ class ShowEntry {
     this.seasonFrom = 0,
     this.seasonTo = 0,
     this.randomStartPending = false,
-    this.synopsis = '',
+    String synopsis = '',
     this.startUrl,
     this.tmdbId,
     this.tmdbType = 'tv',
     this.fixedStartMinute = -1,
     this.fixedEndMinute = -1,
   })  : id = id ?? newId(),
+        title = cleanKodiText(title),
+        synopsis = cleanKodiText(synopsis),
         episodes = episodes ?? [];
 
   bool get hasFixedSlot => fixedStartMinute >= 0 && fixedEndMinute >= 0;
@@ -252,8 +257,9 @@ class AdEntry {
   ShowSource source;
   int durationSec; // 0 = unknown (30 s assumed until played once)
 
-  AdEntry({String? id, required this.title, required this.source, this.durationSec = 0})
-      : id = id ?? newId();
+  AdEntry({String? id, required String title, required this.source, this.durationSec = 0})
+      : id = id ?? newId(),
+        title = cleanKodiText(title);
 
   int get estimatedSec => durationSec > 0 ? durationSec : 30;
 

@@ -42,7 +42,12 @@ class SettingsScreen extends StatelessWidget {
         showNotice(context, context.tr('You are running the latest version.'));
         return;
       }
-      await showUpdateDialog(context, u);
+      final s = context.watch<AppSettings>();
+      await showUpdateDialog(
+        context,
+        u,
+        autoStart: PlatformInfo.isDesktop && s.autoUpdate,
+      );
     } catch (e) {
       if (context.mounted) {
         showNotice(
@@ -406,7 +411,7 @@ class SettingsScreen extends StatelessWidget {
           child: Column(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: Image.asset('assets/branding/icon.png',
+              child: Image.asset('assets/branding/logo.png',
                   width: 54,
                   height: 54,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink()),

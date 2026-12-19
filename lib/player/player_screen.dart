@@ -55,6 +55,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   bool _loading = true;
   bool _acceptErrors = false;
+  bool _gateError = false;
   String? _error;
   List<String> _missing = const [];
   bool _disposed = false;
@@ -117,9 +118,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// stream works; once video is running late diagnostics must never interrupt
   /// it. media_kit's optimistic [Player.state.playing] is deliberately ignored.
   void _markPlaybackStarted() {
-    if (_disposed) return;
+    if (_disposed || !_acceptErrors) return;
     _errorGate.markStarted();
-    if (_error != null && mounted) {
+    if (_gateError && mounted) {
+      _gateError = false;
       setState(() => _error = null);
     }
   }
@@ -134,7 +136,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _onPlaybackFailure(String e) {
-    if (_disposed || !mounted) return;
+    if (_disposed || !mounted || !_acceptErrors) return;
+    _gateError = true;
     setState(() => _error = e);
   }
 
@@ -142,6 +145,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_disposed) return;
     _errorGate.reset();
     _acceptErrors = false;
+    _gateError = false;
     setState(() {
       _loading = true;
       _error = null;
@@ -198,19 +202,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
         play: true,
       );
-      await player.setRate(_rate);
-      if (s.subtitles.isNotEmpty) {
-        await player.setSubtitleTrack(SubtitleTrack.uri(s.subtitles.first));
-      }
     } catch (e) {
       _acceptErrors = false;
       if (!_disposed) {
         setState(() {
           _loading = false;
+          _gateError = false;
           _error = '$e';
         });
       }
       return;
+    }
+    if (_disposed) return;
+    // Rate and subtitle setup are optional enhancements: a failure there must
+    // never cover a video that is already playing with a playback error.
+    if (_rate != 1.0) {
+      try {
+        await player.setRate(_rate);
+      } catch (_) {}
+    }
+    if (s.subtitles.isNotEmpty) {
+      try {
+        await player.setSubtitleTrack(SubtitleTrack.uri(s.subtitles.first));
+      } catch (_) {}
     }
     if (_disposed) return;
     setState(() => _loading = false);

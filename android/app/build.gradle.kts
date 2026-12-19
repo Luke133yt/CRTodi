@@ -28,27 +28,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Same persistent release key for every build so a newer APK installs
+    // in place over the previous one (no uninstall / package conflict).
+    // tool/build.py setup copies android_overrides/keystore here.
     val keystoreFile = file("keystore/crtodi-release.keystore")
-    if (keystoreFile.exists()) {
-        signingConfigs {
-            create("release") {
-                storeFile = keystoreFile
-                storePassword = "crtodi123"
-                keyAlias = "crtodi"
-                keyPassword = "crtodi123"
-            }
+    require(keystoreFile.exists()) {
+        "CRTodi release keystore is missing at ${keystoreFile.absolutePath}. " +
+            "Run 'python tool/build.py setup' before building the APK."
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = keystoreFile
+            storePassword = "crtodi123"
+            keyAlias = "crtodi"
+            keyPassword = "crtodi123"
         }
-        buildTypes {
-            release {
-                signingConfig = signingConfigs.getByName("release")
-            }
-        }
-    } else {
-        buildTypes {
-            release {
-                // Fallback to debug signing when keystore is not available (CI)
-                signingConfig = signingConfigs.getByName("debug")
-            }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

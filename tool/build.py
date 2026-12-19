@@ -107,6 +107,18 @@ def patch_android():
     main = ROOT / "android/app/src/main"
     shutil.copy(ov / "AndroidManifest.xml", main / "AndroidManifest.xml")
     shutil.copytree(ov / "res", main / "res", dirs_exist_ok=True)
+    # Always use the canonical Gradle config (release signing with the
+    # persistent keystore) and copy the keystore into the generated project;
+    # flutter create on CI must never fall back to debug signing.
+    gradle = ROOT / "android/app/build.gradle.kts"
+    canonical = ov / "build.gradle.kts"
+    if gradle.exists() and canonical.exists():
+        shutil.copy(canonical, gradle)
+    ks_src = ov / "keystore/crtodi-release.keystore"
+    ks_dst = ROOT / "android/app/keystore/crtodi-release.keystore"
+    if ks_src.exists():
+        ks_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ks_src, ks_dst)
     for name in ("build.gradle.kts", "build.gradle"):
         g = ROOT / "android/app" / name
         if not g.exists():
@@ -187,6 +199,12 @@ def patch_desktop():
         s = s.replace('gtk_window_set_title(window, "crtodi")',
                       'gtk_window_set_title(window, "CRTodi")')
         _write(app_cc, s)
+    # Use the current branding logo for the Windows app icon (Runner.rc
+    # references resources\app_icon.ico).
+    icon_src = ROOT / "assets/branding/logo.ico"
+    icon_dst = ROOT / "windows/runner/resources/app_icon.ico"
+    if icon_src.exists() and icon_dst.exists():
+        shutil.copy2(icon_src, icon_dst)
 
 
 def ensure_zip():

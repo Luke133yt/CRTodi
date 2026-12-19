@@ -74,6 +74,24 @@ elif a == 'settings':
                                        addon.getSettingBool('flag')))
     xbmcplugin.addDirectoryItem(h, 'x', li, False)
     xbmcplugin.endOfDirectory(h)
+elif a == 'tags':
+    li = xbmcgui.ListItem('[B]Bold[/B] [I]Italic[/I] & [b]lower[/b] [COLOR yellow]Yellow[/COLOR]')
+    li.setLabel2('[U]sub[/U] [LIGHT]light[/LIGHT]')
+    li.setArt({'thumb': 'https://example.com/t.jpg'})
+    li.setInfo('video', {
+        'title': '[B]Bold[/B] [b]lower[/b]',
+        'plot': '[B]A[/B] [COLOR red]plot[/COLOR][CR]second line',
+        'tagline': '[I]tag[/I]',
+        'genre': ['[B]Drama[/B]', 'Sci-Fi'],
+        'tvshowtitle': '[COLOR cyan]Show[/COLOR]',
+    })
+    li.addContextMenuItems([('[B]Play[/B]', 'PlayMedia(x)')])
+    xbmcplugin.addDirectoryItem(h, sys.argv[0] + '?a=tags_play', li, False)
+    xbmcplugin.endOfDirectory(h)
+elif a == 'tags_play':
+    li = xbmcgui.ListItem('[B]Resolved[/B] [COLOR green]Title[/COLOR]')
+    li.setPath('http://x/tags.mp4')
+    xbmcplugin.setResolvedUrl(h, True, li)
 elif a == 'boom':
     raise ValueError('kaboom')
 else:
@@ -251,6 +269,23 @@ class HostTest(unittest.TestCase):
         self.assertEqual(r['type'], 'directory')
         r = self.run_url('plugin://plugin.video.nope/')
         self.assertEqual(r['code'], 'addon_missing')
+
+    def test_08_strips_kodi_bbcode_from_labels_and_metadata(self):
+        self.ensure_installed()
+        r = self.run_url('plugin://plugin.video.fake/?a=tags')
+        item = r['items'][0]
+        self.assertEqual(item['label'], 'Bold Italic & lower Yellow')
+        self.assertEqual(item['label2'], 'sub light')
+        self.assertEqual(item['info']['title'], 'Bold lower')
+        self.assertEqual(item['info']['plot'], 'A plot\nsecond line')
+        self.assertEqual(item['info']['tagline'], 'tag')
+        self.assertEqual(item['info']['genre'], ['Drama', 'Sci-Fi'])
+        self.assertEqual(item['info']['tvshowtitle'], 'Show')
+        self.assertEqual(item['context'][0]['label'], 'Play')
+        resolved = self.run_url('plugin://plugin.video.fake/?a=tags_play')
+        self.assertEqual(resolved['type'], 'resolved')
+        self.assertEqual(resolved['label'], 'Resolved Title')
+        self.assertEqual(resolved['url'], 'http://x/tags.mp4')
 
 
 if __name__ == '__main__':

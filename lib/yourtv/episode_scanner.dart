@@ -1,15 +1,16 @@
 import '../addons/addon_host.dart';
 import '../addons/models.dart';
+import '../addons/text_clean.dart';
 import 'models.dart';
 
 final _skipLabels = RegExp(
     r'search|cerca|ricerca|recherch|buscar|suche|settings|impostazioni|tools|clear|login|accedi|setup|donate',
     caseSensitive: false);
 
-// Kodi labels often contain colour/bold markup such as [B]1x01 - Name[/B].
-final _markup = RegExp(r'\[/?(?:B|I|U|COLOR[^\]]*|LIGHT|LOWERCASE|UPPERCASE|CAPITALIZE)\]',
-    caseSensitive: false);
-String _plain(String s) => s.replaceAll(_markup, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+// Kodi labels often contain colour/bold markup such as [B]1x01 - Name[/B];
+// cleanKodiText strips the tags (and normalises whitespace) so season and
+// episode numbers still parse.
+String _plain(String s) => cleanKodiText(s);
 
 final _sePattern = RegExp(r's\s*(\d{1,2})\s*[._ -]*e\s*(\d{1,3})',
     caseSensitive: false);
