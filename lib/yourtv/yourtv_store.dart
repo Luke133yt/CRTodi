@@ -41,6 +41,17 @@ class YourTvStore extends ChangeNotifier {
     return null;
   }
 
+  /// Channels shown to the current profile (optionally hiding mature ones).
+  List<Channel> visibleChannels({bool hideMature = false}) =>
+      hideMature ? channels.where((c) => !c.mature).toList() : List<Channel>.of(channels);
+
+  /// Pins or unpins a channel as a viewer favourite.
+  void setFavorite(Channel c, bool favorite) {
+    if (c.favorite == favorite) return;
+    c.favorite = favorite;
+    upsert(c);
+  }
+
   int nextNumber() {
     final used = channels.map((c) => c.number).toSet();
     var n = 1;

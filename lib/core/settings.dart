@@ -20,6 +20,9 @@ class AppSettings extends ChangeNotifier {
   bool autoplayNext = true;
   bool syncYourTv = false;
 
+  /// Hide channels marked as mature (TV-MA) in YourTV and GuideTV.
+  bool hideMature = false;
+
   /// TMDB API key (v3 key or v4 read token) for synopses and trending.
   String tmdbApiKey = '';
 
@@ -71,6 +74,7 @@ class AppSettings extends ChangeNotifier {
       resumePrompt = (j['resumePrompt'] as bool?) ?? true;
       autoplayNext = (j['autoplayNext'] as bool?) ?? true;
       syncYourTv = (j['syncYourTv'] as bool?) ?? false;
+      hideMature = (j['hideMature'] as bool?) ?? false;
       tmdbApiKey = (j['tmdbApiKey'] as String?) ?? '';
       traktClientId = (j['traktClientId'] as String?) ?? '';
       traktClientSecret = (j['traktClientSecret'] as String?) ?? '';
@@ -106,6 +110,7 @@ class AppSettings extends ChangeNotifier {
         'resumePrompt': resumePrompt,
         'autoplayNext': autoplayNext,
         'syncYourTv': syncYourTv,
+        'hideMature': hideMature,
         'tmdbApiKey': tmdbApiKey,
         'traktClientId': traktClientId,
         'traktClientSecret': traktClientSecret,

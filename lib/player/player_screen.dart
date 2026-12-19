@@ -17,6 +17,7 @@ import '../library/trakt.dart';
 import '../ui/dialogs.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'playback_error_gate.dart';
 import 'crt_filter.dart';
 import 'play_request.dart';
 import 'player_mode.dart';
@@ -49,9 +50,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Timer? _osdTimer;
   Timer? _saveTimer;
   Timer? _scrubTimer;
+  late final PlaybackErrorGate _errorGate;
   CancelToken? _cancel;
 
   bool _loading = true;
+  bool _acceptErrors = false;
   String? _error;
   List<String> _missing = const [];
   bool _disposed = false;
@@ -71,17 +74,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _host = context.read<AddonHost>();
     _history = context.read<HistoryStore>();
     _settings = context.read<AppSettings>();
+    _errorGate = PlaybackErrorGate(onFailure: _onPlaybackFailure);
     enterPlayerMode();
-    _subs.add(player.stream.position.listen((p) => posN.value = p));
+    _subs.add(player.stream.position.listen((p) {
+      posN.value = p;
+      if (p > Duration.zero) _markPlaybackStarted();
+    }));
     _subs.add(player.stream.duration.listen((d) => durN.value = d));
     _subs.add(player.stream.playing.listen((p) => playingN.value = p));
     _subs.add(player.stream.buffering.listen((b) => bufferingN.value = b));
     _subs.add(player.stream.completed.listen(_onCompleted));
-    _subs.add(player.stream.error.listen((e) {
-      if (e.isNotEmpty && !_disposed && !_loading) {
-        setState(() => _error = e);
-      }
-    }));
+    _subs.add(player.stream.error.listen(_onPlayerError));
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _record());
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     _kickOsd();
@@ -96,6 +99,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _osdTimer?.cancel();
     _saveTimer?.cancel();
     _scrubTimer?.cancel();
+    _errorGate.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -107,8 +111,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   // ------------------------------------------------------------------ loading
+  /// mpv/media_kit forwards non-fatal error-level log lines (network, codec
+  /// and renderer probes) to [Player.stream.error] while a stream is opening.
+  /// [PlaybackErrorGate] holds them until real playback progress proves the
+  /// stream works; once video is running late diagnostics must never interrupt
+  /// it. media_kit's optimistic [Player.state.playing] is deliberately ignored.
+  void _markPlaybackStarted() {
+    if (_disposed) return;
+    _errorGate.markStarted();
+    if (_error != null && mounted) {
+      setState(() => _error = null);
+    }
+  }
+
+  void _onPlayerError(String e) {
+    if (e.isEmpty || _disposed || !_acceptErrors) return;
+    _errorGate.addError(
+      e,
+      isReady: () => player.state.position > Duration.zero,
+      isBuffering: () => player.state.buffering,
+    );
+  }
+
+  void _onPlaybackFailure(String e) {
+    if (_disposed || !mounted) return;
+    setState(() => _error = e);
+  }
+
   Future<void> _load() async {
     if (_disposed) return;
+    _errorGate.reset();
+    _acceptErrors = false;
     setState(() {
       _loading = true;
       _error = null;
@@ -154,6 +187,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     _openedAt = DateTime.now();
+    _errorGate.reset();
+    _acceptErrors = true;
     try {
       await player.open(
         Media(
@@ -168,6 +203,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         await player.setSubtitleTrack(SubtitleTrack.uri(s.subtitles.first));
       }
     } catch (e) {
+      _acceptErrors = false;
       if (!_disposed) {
         setState(() {
           _loading = false;

@@ -78,9 +78,10 @@ class ShowEntry {
   ShowMode mode;
 
   /// Planned / reserved slot length in minutes; 0 = automatic (real length).
-  /// When a reserved slot is shorter than 70% of the real episode, the episode
-  /// is cut at the end of the slot and the next show starts on time; otherwise
-  /// the episode is finished and the next show moves back.
+  /// When a reserved slot is shorter than the real episode, the episode is cut
+  /// at the end of the slot only if it has aired less than 90% and would
+  /// overrun the slot by more than 10 minutes; otherwise it finishes and the
+  /// next show moves back.
   int slotMinutes;
 
   /// Learned from playback (seconds), 0 = not known yet.
@@ -295,6 +296,12 @@ class Channel {
   double watermarkScale; // fraction of the screen width (0.05 - 0.5)
   String watermarkCorner; // tl, tr, bl, br
 
+  /// Pinned by the viewer in YourTV / GuideTV.
+  bool favorite;
+
+  /// Mature content rating (shown as TV-MA, hidden with the profile option).
+  bool mature;
+
   Channel({
     String? id,
     required this.number,
@@ -314,6 +321,8 @@ class Channel {
     this.watermarkOpacity = 0.7,
     this.watermarkScale = 0.14,
     this.watermarkCorner = 'tr',
+    this.favorite = false,
+    this.mature = false,
   })  : id = id ?? newId(),
         shows = shows ?? [],
         ads = ads ?? [],
@@ -345,6 +354,8 @@ class Channel {
         watermarkOpacity: ((j['watermarkOpacity'] as num?) ?? 0.7).toDouble(),
         watermarkScale: ((j['watermarkScale'] as num?) ?? 0.14).toDouble(),
         watermarkCorner: (j['watermarkCorner'] as String?) ?? 'tr',
+        favorite: (j['favorite'] as bool?) ?? false,
+        mature: (j['mature'] as bool?) ?? false,
       );
 
   Map<String, dynamic> toJson() => {
@@ -366,6 +377,8 @@ class Channel {
         'watermarkOpacity': watermarkOpacity,
         'watermarkScale': watermarkScale,
         'watermarkCorner': watermarkCorner,
+        'favorite': favorite,
+        'mature': mature,
       };
 }
 

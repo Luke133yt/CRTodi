@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -16,7 +17,8 @@ import '../yourtv/scheduler.dart';
 import '../yourtv/yourtv_player_screen.dart';
 import '../yourtv/yourtv_store.dart';
 
-/// GuideTV: a classic EPG grid of what is on every YourTV channel.
+/// GuideTV: a classic full-day EPG grid of every channel, with a live NOW
+/// marker, date navigation and direct TUNE IN from any channel or programme.
 class GuideScreen extends StatefulWidget {
   const GuideScreen({super.key});
 
@@ -25,35 +27,95 @@ class GuideScreen extends StatefulWidget {
 }
 
 class _GuideScreenState extends State<GuideScreen> {
-  static const double nameW = 120;
-  static const double pxPerMin = 3.2;
-  int _hours = 6;
+  static const double nameW = 164;
+  static const double rulerH = 34;
+  static const double rowH = 82;
+  static const double pxPerMin = 2.4;
+  static const int maxDayOffset = 3;
+
+  int _dayOffset = 0;
+  bool _favoritesOnly = false;
   final ScrollController _h = ScrollController();
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+    _scheduleJump(animate: false);
+  }
 
   @override
   void dispose() {
+    _tick?.cancel();
     _h.dispose();
     super.dispose();
+  }
+
+  DateTime _dayStart(int offset) {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day + offset);
+  }
+
+  void _scheduleJump({bool animate = true}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToNow(animate: animate));
+  }
+
+  void _jumpToNow({bool animate = true}) {
+    if (!mounted || !_h.hasClients) return;
+    var target = 0.0;
+    if (_dayOffset == 0) {
+      final now = DateTime.now();
+      final day = _dayStart(0);
+      final mins = now.difference(day).inSeconds / 60;
+      target = (mins * pxPerMin - 80).clamp(0.0, _h.position.maxScrollExtent);
+    }
+    if (animate) {
+      _h.animateTo(target,
+          duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    } else {
+      _h.jumpTo(target);
+    }
+  }
+
+  void _changeDay(int offset) {
+    setState(() => _dayOffset = offset.clamp(0, maxDayOffset));
+    _scheduleJump();
+  }
+
+  String _dayTitle(BuildContext context, DateTime day) {
+    final date =
+        '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}';
+    if (_dayOffset == 0) return '${context.tr('Today')} · $date';
+    if (_dayOffset == 1) return '${context.tr('Tomorrow')} · $date';
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return '${context.tr(weekdays[day.weekday - 1])} · $date';
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<YourTvStore>();
+    final settings = context.watch<AppSettings>();
     final now = DateTime.now();
+    final all = store.visibleChannels(hideMature: settings.hideMature);
+    final channels = _favoritesOnly ? all.where((c) => c.favorite).toList() : all;
+    final day = _dayStart(_dayOffset);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         title: Text(context.tr('GuideTV')),
         actions: [
-          PopupMenuButton<int>(
-            tooltip: context.tr('Time range'),
-            icon: const Icon(Icons.schedule),
-            onSelected: (v) => setState(() => _hours = v),
-            itemBuilder: (_) => [
-              for (final h in const [3, 6, 12, 24])
-                PopupMenuItem(value: h, child: Text('$h h')),
-            ],
+          IconButton(
+            tooltip: _favoritesOnly
+                ? context.tr('Show all channels')
+                : context.tr('Favorites only'),
+            icon: Icon(_favoritesOnly ? Icons.star : Icons.star_border),
+            color: _favoritesOnly ? CrtColors.amber : null,
+            onPressed: () => setState(() => _favoritesOnly = !_favoritesOnly),
           ),
           IconButton(
             tooltip: context.tr('Backup and restore'),
@@ -67,7 +129,7 @@ class _GuideScreenState extends State<GuideScreen> {
               icon: Icons.live_tv,
               title: context.tr('Hey! There is nothing here yet'),
               message: context.tr(
-                  "If you don't feel like creating your own shows, take a look at the repository with the community shows: you can restore a ready-made guide from there."),
+                  'Create a channel in YourTV and add shows to see the programme here.'),
               actions: [
                 ExternalLink(
                   url: kCommunityUrl,
@@ -76,117 +138,351 @@ class _GuideScreenState extends State<GuideScreen> {
                 ),
               ],
             )
-          : _grid(store, now),
+          : all.isEmpty
+              ? EmptyState(
+                  icon: Icons.visibility_off_outlined,
+                  title: context.tr('No channels to show'),
+                  message: context.tr(
+                      'All channels are hidden by the mature filter. Turn off "Hide mature channels (TV-MA)" in Settings to see them.'),
+                )
+              : Column(children: [
+                  _toolbar(context, day, channels.length),
+                  Expanded(
+                    child: channels.isEmpty
+                        ? EmptyState(
+                            icon: Icons.star_border,
+                            title: context.tr('No favorite channels'),
+                            message: context.tr(
+                                'Star a channel in YourTV or its editor to see it here.'),
+                            actions: [
+                              FilledButton.tonal(
+                                onPressed: () =>
+                                    setState(() => _favoritesOnly = false),
+                                child: Text(context.tr('Show all channels')),
+                              ),
+                            ],
+                          )
+                        : _guideGrid(context, store, settings, channels, day, now),
+                  ),
+                ]),
     );
   }
 
-  Widget _grid(YourTvStore store, DateTime now) {
-    final start = DateTime(now.year, now.month, now.day, now.hour,
-        now.minute >= 30 ? 30 : 0);
-    final totalW = _hours * 60 * pxPerMin;
-    return Column(children: [
-      // time ruler
-      Row(children: [
-        const SizedBox(width: nameW),
+  Widget _toolbar(BuildContext context, DateTime day, int channelCount) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Row(children: [
+        IconButton.filledTonal(
+          tooltip: context.tr('Previous day'),
+          onPressed: _dayOffset > 0 ? () => _changeDay(_dayOffset - 1) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_dayTitle(context, day),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            Text(context.tr('{n} channels', {'n': '$channelCount'}),
+                style: const TextStyle(color: CrtColors.textDim, fontSize: 11.5)),
+          ]),
+        ),
+        TextButton.icon(
+          onPressed: () {
+            if (_dayOffset != 0) {
+              _changeDay(0);
+            } else {
+              _jumpToNow();
+            }
+          },
+          icon: const Icon(Icons.my_location, size: 17),
+          label: Text(_dayOffset == 0
+              ? context.tr('Now')
+              : context.tr('Today')),
+        ),
+        const SizedBox(width: 4),
+        IconButton.filledTonal(
+          tooltip: context.tr('Next day'),
+          onPressed:
+              _dayOffset < maxDayOffset ? () => _changeDay(_dayOffset + 1) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ]),
+    );
+  }
+
+  List<ProgramSlot> _slotsFor(
+      Channel c, YourTvStore store, AppSettings settings, DateTime day) {
+    if (c.shows.isEmpty) return const [];
+    final session = store.sessionFor(c, settings);
+    final dayEnd = day.add(const Duration(days: 1));
+    final anchor = DateTime.fromMillisecondsSinceEpoch(session.anchorMs);
+    // Do not invent schedule blocks before a session's wall-clock anchor.
+    final from = anchor.isAfter(day) ? anchor : day;
+    if (!from.isBefore(dayEnd)) return const [];
+    return Scheduler.timeline(c, session, from,
+        horizon: dayEnd.difference(from), maxSlots: 300);
+  }
+
+  Widget _guideGrid(BuildContext context, YourTvStore store,
+      AppSettings settings, List<Channel> channels, DateTime day, DateTime now) {
+    const totalW = 24 * 60 * pxPerMin;
+    final dayEnd = day.add(const Duration(days: 1));
+    final nowInDay = !now.isBefore(day) && now.isBefore(dayEnd);
+    final nowX = nowInDay ? now.difference(day).inSeconds / 60 * pxPerMin : 0.0;
+    final rows = <({Channel channel, List<ProgramSlot> slots})>[
+      for (final c in channels)
+        (channel: c, slots: _slotsFor(c, store, settings, day)),
+    ];
+    final gridHeight = rulerH + channels.length * rowH;
+
+    return SingleChildScrollView(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // Fixed channel column.
+        SizedBox(
+          width: nameW,
+          child: Column(children: [
+            SizedBox(
+              height: rulerH,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Text(context.tr('Channels'),
+                      style: const TextStyle(
+                          color: CrtColors.textDim,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6)),
+                ),
+              ),
+            ),
+            for (final row in rows)
+              _channelCell(store, row.channel, row.slots, now),
+          ]),
+        ),
+        // Horizontally scrolling EPG grid.
         Expanded(
           child: SingleChildScrollView(
             controller: _h,
             scrollDirection: Axis.horizontal,
-            physics: const NeverScrollableScrollPhysics(),
             child: SizedBox(
               width: totalW,
-              height: 28,
-              child: Stack(children: [
-                for (var m = 0; m < _hours * 60; m += 30)
+              child: Stack(clipBehavior: Clip.none, children: [
+                CustomPaint(
+                  painter: _GuideGridPainter(pxPerMin: pxPerMin, rulerH: rulerH),
+                  size: Size(totalW, gridHeight),
+                ),
+                Column(children: [
+                  SizedBox(height: rulerH, child: _ruler(day, totalW)),
+                  for (final row in rows)
+                    _channelRow(row.channel, row.slots, day, dayEnd, now),
+                ]),
+                if (nowInDay)
                   Positioned(
-                    left: m * pxPerMin,
-                    child: Text(formatClock(start.add(Duration(minutes: m))),
-                        style: const TextStyle(
-                            color: CrtColors.textDim, fontSize: 12)),
+                    left: nowX - 1,
+                    top: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                        child: Container(width: 2, color: const Color(0xFFFF5A5A))),
+                  ),
+                if (nowInDay)
+                  Positioned(
+                    left: (nowX - 23).clamp(2.0, totalW - 50),
+                    top: 6,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF5A5A),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text('NOW',
+                            style: TextStyle(
+                                color: Colors.black,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900)),
+                      ),
+                    ),
                   ),
               ]),
             ),
           ),
         ),
       ]),
-      Expanded(
-        child: ListView(children: [
-          for (final c in store.channels) _channelRow(store, c, start, now, totalW),
-        ]),
-      ),
-    ]);
+    );
   }
 
-  Widget _channelRow(YourTvStore store, Channel c, DateTime start, DateTime now,
-      double totalW) {
-    final session = c.shows.isEmpty
-        ? null
-        : store.sessionFor(c, context.read<AppSettings>());
-    final slots = session == null
-        ? const <ProgramSlot>[]
-        : Scheduler.timeline(
-            c, session, now, horizon: Duration(hours: _hours + 1), maxSlots: 80);
+  Widget _ruler(DateTime day, double totalW) {
     return SizedBox(
-      height: 64,
-      child: Row(children: [
-        SizedBox(
-          width: nameW,
-          child: InkWell(
-            onTap: () => _watch(c),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                      color: Color(c.color), borderRadius: BorderRadius.circular(5)),
-                  child: Text('${c.number}',
-                      style: const TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 12)),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                    child: Text(c.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600))),
-              ]),
-            ),
-          ),
-        ),
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (_h.hasClients && n.metrics.axis == Axis.horizontal) {
-                _h.jumpTo(n.metrics.pixels.clamp(0, _h.position.maxScrollExtent));
-              }
-              return false;
-            },
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: totalW,
-                child: Stack(children: [
-                  if (slots.isEmpty)
-                    Positioned.fill(
-                      child: Center(
-                        child: Text(
-                            c.shows.isEmpty
-                                ? context.tr('No shows')
-                                : context.tr('Not started yet - tune in to begin'),
-                            style: const TextStyle(color: CrtColors.textDim)),
-                      ),
-                    ),
-                  for (final s in slots) _slot(c, s, start),
-                ]),
+      width: totalW,
+      child: Stack(children: [
+        for (var m = 0; m < 1440; m += 30)
+          Positioned(
+            left: m * pxPerMin + (m == 0 ? 4 : 3),
+            top: 8,
+            child: Text(
+              m % 60 == 0
+                  ? formatClock(day.add(Duration(minutes: m)))
+                  : ':30',
+              style: TextStyle(
+                color: m % 60 == 0 ? CrtColors.textDim : CrtColors.textDim.withValues(alpha: 0.55),
+                fontSize: m % 60 == 0 ? 11.5 : 9.5,
+                fontWeight: m % 60 == 0 ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
           ),
-        ),
       ]),
     );
+  }
+
+  Widget _channelCell(YourTvStore store, Channel c, List<ProgramSlot> slots,
+      DateTime now) {
+    ProgramSlot? current;
+    if (_dayOffset == 0) {
+      for (final s in slots) {
+        if (!now.isBefore(s.start) && now.isBefore(s.end)) {
+          current = s;
+          break;
+        }
+      }
+    }
+    String status;
+    if (c.shows.isEmpty) {
+      status = context.tr('No shows');
+    } else if (_dayOffset == 0) {
+      if (current == null) {
+        status = context.tr('Off air');
+      } else if (current.kind == SlotKind.ads) {
+        status = context.tr('Adverts');
+      } else if (current.kind == SlotKind.offAir) {
+        status = context.tr('Off air');
+      } else {
+        status = current.title;
+      }
+    } else {
+      status = context.tr('{n} shows', {'n': '${c.shows.length}'});
+    }
+
+    return SizedBox(
+      height: rowH,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4, bottom: 3),
+        child: FocusCard(
+          radius: 8,
+          focusScale: 1.0,
+          onTap: () => _watch(c),
+          builder: (_, focused) => Container(
+            height: rowH - 3,
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            color: focused ? CrtColors.surfaceHigh : CrtColors.surface,
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: Color(c.color),
+                    borderRadius: BorderRadius.circular(7)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Text('${c.number}',
+                        style: const TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text(c.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w800, fontSize: 13.5)),
+                      ),
+                      if (c.mature) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 3, vertical: 1),
+                          decoration: BoxDecoration(
+                              color: CrtColors.danger.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(3)),
+                          child: const Text('TV-MA',
+                              style: TextStyle(
+                                  color: CrtColors.danger,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w900)),
+                        ),
+                      ],
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: CrtColors.textDim, fontSize: 10.5)),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: c.favorite
+                    ? context.tr('Remove from favorites')
+                    : context.tr('Add to favorites'),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                iconSize: 18,
+                icon: Icon(c.favorite ? Icons.star : Icons.star_border,
+                    color: c.favorite ? CrtColors.amber : CrtColors.textDim),
+                onPressed: () => store.setFavorite(c, !c.favorite),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _channelRow(Channel c, List<ProgramSlot> slots, DateTime day,
+      DateTime dayEnd, DateTime now) {
+    final totalW = 24 * 60 * pxPerMin;
+    return SizedBox(
+      height: rowH,
+      width: totalW,
+      child: Stack(clipBehavior: Clip.hardEdge, children: [
+        for (final s in slots) ..._slotPositioned(c, s, day, dayEnd, now),
+      ]),
+    );
+  }
+
+  List<Widget> _slotPositioned(Channel c, ProgramSlot s, DateTime day,
+      DateTime dayEnd, DateTime now) {
+    final a = s.start.isBefore(day) ? day : s.start;
+    final b = s.end.isAfter(dayEnd) ? dayEnd : s.end;
+    if (!b.isAfter(a)) return const [];
+    final left = a.difference(day).inSeconds / 60 * pxPerMin;
+    final width = b.difference(a).inSeconds / 60 * pxPerMin;
+    final cardW = (width - 3).clamp(4.0, 100000.0);
+    final isNow = !now.isBefore(s.start) && now.isBefore(s.end);
+    return [
+      Positioned(
+        left: left,
+        top: 5,
+        bottom: 6,
+        width: cardW,
+        child: _slotCard(c, s, isNow, cardW),
+      ),
+    ];
   }
 
   String _slotTitle(ProgramSlot s) {
@@ -195,48 +491,92 @@ class _GuideScreenState extends State<GuideScreen> {
     return s.title;
   }
 
-  Widget _slot(Channel c, ProgramSlot s, DateTime start) {
-    final left = s.start.difference(start).inSeconds / 60 * pxPerMin;
-    final w = s.length.inSeconds / 60 * pxPerMin;
-    final l = left < 0 ? 0.0 : left;
-    final width = (w - (l - left) - 3).clamp(18.0, 100000.0);
+  Widget _slotCard(Channel c, ProgramSlot s, bool isNow, double cardW) {
+    final chColor = Color(c.color);
     Color bg;
+    var border = Colors.transparent;
     switch (s.kind) {
       case SlotKind.ads:
-        bg = CrtColors.amber.withValues(alpha: 0.20);
+        bg = CrtColors.amber.withValues(alpha: isNow ? 0.34 : 0.17);
+        if (isNow) border = CrtColors.amber;
         break;
       case SlotKind.offAir:
-        bg = Colors.black38;
+        bg = Colors.black.withValues(alpha: 0.35);
         break;
       case SlotKind.show:
-        bg = s.isCurrent
-            ? CrtColors.accent.withValues(alpha: 0.28)
-            : CrtColors.surfaceHigh;
+        bg = Color.lerp(CrtColors.surfaceHigh, chColor, isNow ? 0.40 : 0.16)!;
+        if (isNow) border = CrtColors.accent;
         break;
     }
-    return Positioned(
-      left: l,
-      top: 4,
-      bottom: 4,
-      width: width,
-      child: FocusCard(
-        radius: 8,
-        focusScale: 1.0,
-        onTap: () => _details(c, s),
-        builder: (_, __) => Container(
-          color: bg,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_slotTitle(s),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-            Text('${formatClock(s.start)} - ${formatClock(s.end)}',
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: const TextStyle(color: CrtColors.textDim, fontSize: 11)),
-          ]),
+    final compact = cardW < 68;
+    final title = _slotTitle(s);
+    final ep = s.subtitle.trim();
+    final time = formatClock(s.start);
+    return FocusCard(
+      radius: 8,
+      focusScale: 1.0,
+      onTap: () => _details(c, s),
+      builder: (_, focused) => Container(
+        decoration: BoxDecoration(
+          color: focused ? Color.lerp(bg, Colors.white, 0.08) : bg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+              color: border == Colors.transparent && !focused
+                  ? Colors.transparent
+                  : border == Colors.transparent
+                      ? CrtColors.accent
+                      : border,
+              width: isNow || focused ? 1.5 : 1),
         ),
+        child: cardW < 22
+            ? const SizedBox.expand()
+            : Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 4 : 8, vertical: 5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(children: [
+                      if (s.kind == SlotKind.ads && !compact)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 4),
+                          child: Icon(Icons.campaign,
+                              size: 13, color: CrtColors.amber),
+                        ),
+                      if (isNow && !compact)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 4),
+                          child: Icon(Icons.circle,
+                              size: 8, color: CrtColors.accent),
+                        ),
+                      Expanded(
+                        child: Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontWeight:
+                                    isNow ? FontWeight.w900 : FontWeight.w700,
+                                fontSize: compact ? 10.5 : 12.5)),
+                      ),
+                    ]),
+                    if (!compact) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        ep.isNotEmpty
+                            ? '$ep · $time'
+                            : s.kind == SlotKind.show
+                                ? time
+                                : '${formatClock(s.start)}-${formatClock(s.end)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: CrtColors.textDim, fontSize: 10.5),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -245,13 +585,24 @@ class _GuideScreenState extends State<GuideScreen> {
       MaterialPageRoute(builder: (_) => YourTvPlayerScreen(channelId: c.id)));
 
   Future<void> _details(Channel c, ProgramSlot s) async {
+    final now = DateTime.now();
+    final isLive = !now.isBefore(s.start) && now.isBefore(s.end);
     final show = s.show;
     final ep = s.episode;
     final epOverview = ep?.overview.trim() ?? '';
     final showSynopsis = show?.synopsis.trim() ?? '';
     final text = StringBuffer(
         '${c.number} ${c.name}\n${formatClock(s.start)} - ${formatClock(s.end)}');
-    if (s.subtitle.isNotEmpty) text.write('\n${s.subtitle}');
+    if (isLive) text.write(' · ${context.tr('On air now')}');
+    if (s.subtitle.isNotEmpty) {
+      final label = (ep != null && (ep.season > 0 || ep.episode > 0))
+          ? 'S${ep.season.toString().padLeft(2, '0')}E${ep.episode.toString().padLeft(2, '0')} · ${s.subtitle}'
+          : s.subtitle;
+      text.write('\n$label');
+    }
+    if (s.cut) {
+      text.write('\n${context.tr('Cut at the end of its reserved slot.')}');
+    }
     if (s.kind == SlotKind.show) {
       if (epOverview.isNotEmpty) {
         text.write('\n\n${context.tr('Episode synopsis')}\n$epOverview');
@@ -269,6 +620,8 @@ class _GuideScreenState extends State<GuideScreen> {
     } else if (s.kind == SlotKind.ads) {
       text.write(
           '\n\n${context.tr('Adverts fill the break; the next show starts on schedule.')}');
+    } else {
+      text.write('\n\n${context.tr('This channel is off air in this slot.')}');
     }
     final go = await showDialog<bool>(
       context: context,
@@ -285,12 +638,42 @@ class _GuideScreenState extends State<GuideScreen> {
           FilledButton(
               autofocus: true,
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(context.tr('Watch channel'))),
+              child: Text(context.tr('Tune in'))),
         ],
       ),
     );
     if (go == true && mounted) _watch(c);
   }
+}
+
+class _GuideGridPainter extends CustomPainter {
+  final double pxPerMin;
+  final double rulerH;
+
+  const _GuideGridPainter({required this.pxPerMin, required this.rulerH});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final hour = Paint()
+      ..color = CrtColors.surfaceHigh
+      ..strokeWidth = 1;
+    final half = Paint()
+      ..color = CrtColors.surfaceHigh.withValues(alpha: 0.45)
+      ..strokeWidth = 1;
+    for (var m = 0; m <= 1440; m += 30) {
+      final x = m * pxPerMin;
+      canvas.drawLine(Offset(x, rulerH), Offset(x, size.height),
+          m % 60 == 0 ? hour : half);
+    }
+    canvas.drawLine(Offset(0, rulerH - 0.5), Offset(size.width, rulerH - 0.5),
+        Paint()
+          ..color = CrtColors.surfaceHigh
+          ..strokeWidth = 1);
+  }
+
+  @override
+  bool shouldRepaint(_GuideGridPainter old) =>
+      old.pxPerMin != pxPerMin || old.rulerH != rulerH;
 }
 
 /// Export / import of the TV guide (all channels), so it can be copied to

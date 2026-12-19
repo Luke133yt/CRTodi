@@ -23,7 +23,8 @@ class ProgramSlot {
   final int ordinal;
 
   /// True when the show was cut at the end of its reserved slot because it had
-  /// not reached 70% of its real duration (TV-style overrun rule).
+  /// aired less than 90% and would overrun by more than 10 minutes (TV-style
+  /// overrun rule).
   final bool cut;
 
   const ProgramSlot({

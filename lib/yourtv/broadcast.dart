@@ -7,6 +7,7 @@ import '../addons/addon_host.dart';
 import '../addons/models.dart';
 import '../addons/resolver.dart';
 import '../core/settings.dart';
+import '../player/playback_error_gate.dart';
 import 'episode_scanner.dart';
 import 'models.dart';
 import 'scheduler.dart';
@@ -42,6 +43,9 @@ class BroadcastController extends ChangeNotifier {
 
   final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _wakeTimer;
+  late final PlaybackErrorGate _errorGate;
+  int _errorRun = 0;
+  bool _acceptErrors = false;
   int _runId = 0;
   int _failures = 0;
   bool _disposed = false;
@@ -61,7 +65,9 @@ class BroadcastController extends ChangeNotifier {
     required this.store,
     required this.settings,
     required this.player,
-  });
+  }) {
+    _errorGate = PlaybackErrorGate(onFailure: _onPlaybackFailure);
+  }
 
   ShowEntry? get currentShow => _show;
   EpisodeRef? get currentEpisode => _episode;
@@ -96,6 +102,9 @@ class BroadcastController extends ChangeNotifier {
     if (_subs.isEmpty) {
       _subs.add(player.stream.completed.listen(_onCompleted));
       _subs.add(player.stream.duration.listen(_onDuration));
+      _subs.add(player.stream.position.listen((p) {
+        if (p > Duration.zero) _markPlaybackStarted();
+      }));
       _subs.add(player.stream.error.listen(_onPlayerError));
     }
     await _begin();
@@ -132,6 +141,8 @@ class BroadcastController extends ChangeNotifier {
   Future<void> _begin() async {
     final run = ++_runId;
     _wakeTimer?.cancel();
+    _errorGate.reset();
+    _acceptErrors = false;
     if (_disposed) return;
     if (channel.shows.isEmpty) {
       phase = BroadcastPhase.empty;
@@ -179,6 +190,7 @@ class BroadcastController extends ChangeNotifier {
   }
 
   Future<void> _enterOffAir(NowPlaying np, int run) async {
+    _acceptErrors = false;
     await player.stop();
     if (_disposed || run != _runId) return;
     _show = null;
@@ -290,6 +302,7 @@ class BroadcastController extends ChangeNotifier {
   }
 
   Future<void> _playAds(NowPlaying np, int run) async {
+    _acceptErrors = false;
     phase = BroadcastPhase.ads;
     _ad = np.ad;
     _show = np.show;
@@ -388,6 +401,9 @@ class BroadcastController extends ChangeNotifier {
   Future<void> _open(ResolvedStream s, int resumeMs,
       {bool noSubtitles = false}) async {
     _openedAt = DateTime.now();
+    _errorGate.reset();
+    _errorRun = _runId;
+    _acceptErrors = true;
     await player.open(
       Media(
         s.url,
@@ -448,6 +464,7 @@ class BroadcastController extends ChangeNotifier {
 
   Future<void> _fail(String msg, int run) async {
     if (_disposed || run != _runId) return;
+    _acceptErrors = false;
     _failures++;
     message = msg;
     if (_failures > channel.shows.length) {
@@ -514,10 +531,29 @@ class BroadcastController extends ChangeNotifier {
   }
 
   void _onPlayerError(String err) {
-    if (err.isEmpty || _disposed) return;
-    if (phase == BroadcastPhase.show) {
-      _fail(err, _runId);
+    if (err.isEmpty || _disposed || !_acceptErrors) return;
+    if (phase != BroadcastPhase.show && phase != BroadcastPhase.starting) {
+      return;
     }
+    // media_kit forwards non-fatal mpv error logs during startup; only fail
+    // when the stream really never starts playing (see PlaybackErrorGate).
+    _errorGate.addError(
+      err,
+      isReady: () => player.state.position > Duration.zero,
+      isBuffering: () => player.state.buffering,
+    );
+  }
+
+  void _onPlaybackFailure(String err) {
+    if (_disposed || !_acceptErrors || _errorRun != _runId) return;
+    if (phase != BroadcastPhase.show && phase != BroadcastPhase.starting) {
+      return;
+    }
+    _fail(err, _errorRun);
+  }
+
+  void _markPlaybackStarted() {
+    _errorGate.markStarted();
   }
 
   void _onDuration(Duration d) {
@@ -538,8 +574,8 @@ class BroadcastController extends ChangeNotifier {
         show.knownDurationSec = sec;
       }
       store.touch(channel);
-      // The real duration can change the slot end (70% rule / shorter than
-      // slot), so re-align the transition timer with the schedule.
+      // The real duration can change the slot end (90% / 10 min rule / shorter
+      // than slot), so re-align the transition timer with the schedule.
       final np = Scheduler.at(channel, session, DateTime.now());
       final sameAir = np.kind == SlotKind.show &&
           identical(np.show, _show) &&
@@ -574,6 +610,7 @@ class BroadcastController extends ChangeNotifier {
     _disposed = true;
     _runId++;
     _wakeTimer?.cancel();
+    _errorGate.dispose();
     for (final s in _subs) {
       s.cancel();
     }

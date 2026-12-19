@@ -302,6 +302,14 @@ class SettingsScreen extends StatelessWidget {
           onChanged: (v) => s.update(() => s.randomStartOnLaunch = v),
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.lock_outline),
+          title: Text(context.tr('Hide mature channels (TV-MA)')),
+          subtitle: Text(context.tr(
+              'Hide channels marked as mature in YourTV and GuideTV')),
+          value: s.hideMature,
+          onChanged: (v) => s.update(() => s.hideMature = v),
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.tune),
           title: Text(context.tr('Static transition when changing channel')),
           subtitle: Text(context.tr(

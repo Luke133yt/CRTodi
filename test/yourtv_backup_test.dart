@@ -66,6 +66,20 @@ void main() {
         throwsA(isA<FormatException>()));
   });
 
+  test('favorite and mature flags round-trip and filter', () {
+    final a = Channel(number: 1, name: 'A', favorite: true, mature: true);
+    final b = Channel(number: 2, name: 'B');
+    final copy = Channel.fromJson(a.toJson());
+    expect(copy.favorite, true);
+    expect(copy.mature, true);
+    final store = YourTvStore()..channels = [a, b];
+    expect(store.visibleChannels(hideMature: true).map((c) => c.name), ['B']);
+    expect(store.visibleChannels(hideMature: false).length, 2);
+    store.setFavorite(b, true);
+    expect(b.favorite, true);
+    expect(store.visibleChannels(hideMature: true).map((c) => c.name), ['B']);
+  });
+
   test('suggestUniqueNames handles multiple consecutive duplicates', () {
     final store = YourTvStore()
       ..channels = [Channel(number: 1, name: 'Italia')];

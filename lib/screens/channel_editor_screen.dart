@@ -694,6 +694,27 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                 ),
               ),
           ]),
+          SwitchListTile(
+            secondary: const Icon(Icons.star_outline),
+            title: Text(context.tr('Favorite channel')),
+            subtitle: Text(context.tr('Show first in YourTV and mark it in GuideTV')),
+            value: _c.favorite,
+            onChanged: (v) {
+              setState(() => _c.favorite = v);
+              _save();
+            },
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.lock_outline),
+            title: Text(context.tr('Mature content (TV-MA)')),
+            subtitle: Text(context.tr(
+                'Hidden from YourTV and GuideTV when "Hide mature channels" is enabled in Settings')),
+            value: _c.mature,
+            onChanged: (v) {
+              setState(() => _c.mature = v);
+              _save();
+            },
+          ),
           const Divider(height: 36),
           _header(context.tr('Shows'), _addShow, extraAction: _importFromCommunityTV),
           if (_c.shows.isEmpty)
@@ -783,7 +804,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             SwitchListTile(
               title: Text(context.tr('Transmission hours')),
               subtitle: Text(context.tr(
-                  'New shows only start inside this window. In a reserved slot, shows below 70% are cut at the slot end; past 70% they finish and the next show moves back.')),
+                  'New shows only start inside this window. In a reserved slot, an episode is cut at the slot end only when it has aired less than 90% and would overrun by more than 10 minutes; otherwise it finishes and pushes the next show back.')),
               value: _c.windowEnabled,
               onChanged: (v) {
                 setState(() => _c.windowEnabled = v);

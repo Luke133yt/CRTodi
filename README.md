@@ -37,9 +37,8 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
 - Hero banner with *Continue watching* / *Up next* / a highlighted recommendation.
 - **Trending now** shows and movies from TMDB (bring your own free TMDB API key in Settings).
 - **Continue watching**, **Up next** and **More like this** recommendations derived from your add-ons and watch history.
-- **Community shows**: curated lists shared by the community, read live from the [`CommunityTV`](CommunityTV) folder.
 - **Your TV** channels and **Recently watched** rows.
-- Tapping any trending, recommended or community title searches your installed on-demand add-ons, opens the matching
+- Tapping any trending or recommended title searches your installed on-demand add-ons, opens the matching
   show/movie listing (or plays it directly if it is a single item).
 - When **Trakt** is connected, the personal Trakt recommendations replace the local recommendations. Trakt is only
   used for on-demand content — YourTV and LiveTV are never sent to Trakt.
@@ -48,10 +47,17 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
 - Install Kodi video add-ons from a repository, a `.zip` file or a URL, with dependency resolution.
 - Browse add-ons like in Kodi; search entries (including Stream4Me's encoded search actions) open as folders.
 - Modern player: audio and subtitle tracks, playback speed, aspect ratio, resume prompt, autoplay next episode.
+- **Reliable playback start on phones**: transient media_kit/mpv diagnostics while a stream is opening no longer
+  appear as a playback error; a genuine failure still shows the error and retry screen.
 - Optional **CRT filter** and **VHS filter**, adjustable intensity, in both the on-demand player and YourTV.
 
 ### YourTV — your own TV station
 - Build channels from shows and adverts taken from any add-on, direct URL or local file.
+- **Channel directory**: every channel card shows what is currently on air and what comes next, with a live progress
+  bar. Favourite channels are pinned first and can be filtered with the star button.
+- **Favourites and profile options**: star channels as favourites in YourTV or the channel editor, and optionally mark
+  a channel as **mature (TV-MA)**. *Settings → Hide mature channels (TV-MA)* hides marked channels from YourTV and
+  GuideTV.
 - Two ways to schedule a channel:
   - **Continuous stack** — shows run back to back in a pseudo-random order that stays in sync with the wall clock
     even while the app is closed. Episodes of a series advance in order (with optional start episode, random start
@@ -59,19 +65,24 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
   - **Daily timetable** — give shows explicit daily `HH:MM → HH:MM` slots. Open the visual **timetable editor** to
     drag blocks across a 24-hour ruler with hours on top, snap to 5 or 15 minutes, or tap a block for exact times
     and removal. Gaps between blocks are off air.
-- **70% overrun rule** for reserved slots: a show below 70% of its real duration is cut at the end of its reserved
-  slot; once it has passed 70% it finishes and pushes the next show back.
+- **90% / 10-minute overrun rule** for reserved slots: if a reserved slot ends while an episode is still playing, it
+  is cut at the slot end only when it has aired less than 90% and would overrun by more than 10 minutes; if it would
+  finish within 10 minutes or has already aired 90%, it finishes and pushes the next show back.
 - **Adverts** between shows, filled to the planned break length. Adverts can be add-on items, direct URLs or
   **YouTube links** — YouTube adverts are resolved to a direct ad-free stream, play with no subtitles and no player UI,
   and loop until the ad break is over.
 - **Channel watermark**: upload a PNG, WebP, JPEG or other image per channel, then adjust opacity, size and corner.
 - **Realistic channel change**: a burst of old-TV static and white noise when zapping channels (toggle in Settings).
 - **Show synopses in the guide**: series synopsis and per-episode synopsis, fetched from TMDB or typed manually.
-- Off-air static and noise, Up/Down zapping (remote, keyboard, swipe), OK for the OSD, skip show / skip advert.
+- Off-air static and noise, Up/Down zapping (remote, keyboard, swipe), OK for the OSD, skip advert.
 
 ### GuideTV — EPG and backups
-- Classic TV-guide grid of everything on air across all YourTV channels, with current programme highlighting and
-  programme details (time, episode and synopsis).
+- **Full-day TV guide grid** of every YourTV channel across 24 hours, with a live **NOW** line and current-programme
+  highlighting, day navigation (Today, Tomorrow and the next days) and a *Now* shortcut. Favourite channels can be
+  filtered with the star button.
+- Tap any channel or programme to **tune in** (channel rows watch immediately; programme cards open details with time,
+  episode, series/episode synopsis and a **Tune in** button). Adverts and off-air gaps are shown in the grid.
+- The guide keeps the wall-clock schedule even when a reserved slot ends: cut programmes are marked in their details.
 - **Backup & restore** to a file or clipboard. When restoring you can:
   - **Replace everything**, or
   - **Add to my channels** — duplicate channel names are automatically renamed `Name (1)`, `Name (2)`, … and you can
@@ -96,8 +107,11 @@ and player, and turns them into live television with **YourTV** and **GuideTV**.
   can be included optionally.
 
 ### Updates
-- On startup CRTodi checks GitHub for a newer release and shows a popup with the release notes and a button to open
-  the release page. The check can be disabled in Settings, and *Check for updates now* is always available there.
+- On startup CRTodi checks GitHub for a newer release (ignoring prereleases and drafts) and only shows a popup when
+  there actually is a newer version, with its release notes and a button to open the release page. The check can be
+  disabled in Settings, and *Check for updates now* is always available there.
+- On Windows, Linux and macOS, **Auto-download and install updates** can download a newer release in the background on
+  startup and install it automatically (Android and iOS continue to show the release page for installing the APK/IPA).
 
 ## Download and install
 
@@ -149,9 +163,10 @@ For example: [`CommunityTV/Italy/Luke133/Anni2000.json`](CommunityTV/Italy/Luke1
 ```
 
 To add a list, create the folders under `CommunityTV/`, add a `.json` file as above and open a pull request.
-Merged lists show up in the app's Home screen without an app update. Full format details are in
-[`CommunityTV/README.md`](CommunityTV/README.md). If you don't feel like building your own shows, the friendly empty
-states in YourTV and GuideTV point straight to this repository.
+Merged lists are available in the app without an app update: open a channel in **YourTV** and choose
+**Import from CommunityTV** in the channel editor to turn lists into channels. If you don't feel like building your
+own shows, the friendly empty states in YourTV and GuideTV point straight to this repository. Full format details
+are in [`CommunityTV/README.md`](CommunityTV/README.md).
 
 ## How Kodi add-ons run
 
