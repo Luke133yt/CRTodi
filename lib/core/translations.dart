@@ -395,6 +395,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom fuori',
+    'Zoom out': 'Zoom in',
   },
   'fr': {
     '"{n}" installed': '"{n}" installé',
@@ -660,6 +662,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom hors',
+    'Zoom out': 'Zoom avant',
   },
   'de': {
     '"{n}" installed': '"{n}" installiert',
@@ -925,6 +929,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom aus',
+    'Zoom out': 'Zoom ein',
   },
   'es': {
     '"{n}" installed': '"{n}" instalado',
@@ -1190,6 +1196,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom fuera',
+    'Zoom out': 'Zoom dentro',
   },
   'pt': {
     '"{n}" installed': '"{n}" instalado',
@@ -1455,6 +1463,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom para fora',
+    'Zoom out': 'Zoom para dentro',
   },
   'nl': {
     '"{n}" installed': '"{n}" geïnstalleerd',
@@ -1720,6 +1730,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom uit',
+    'Zoom out': 'Zoom in',
   },
   'ru': {
     '"{n}" installed': '«{n}» установлен',
@@ -1985,6 +1997,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'Zoom выкл',
+    'Zoom out': 'Zoom вкл',
   },
   'ja': {
     '"{n}" installed': '「{n}」をインストールしました',
@@ -2250,6 +2264,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': 'ズームアウト',
+    'Zoom out': 'ズームイン',
   },
   'zh': {
     '"{n}" installed': '已安装“{n}”',
@@ -2515,5 +2531,7 @@ const Map<String, Map<String, String>> kTranslations = {
     'Checking for the update...': 'Checking for the update...',
     'Update now': 'Update now',
     'Click Update now to download and install the new version. The app will restart automatically.': 'Click Update now to download and install the new version. The app will restart automatically.',
+    'Zoom in': '缩小',
+    'Zoom out': '放大',
   },
 };

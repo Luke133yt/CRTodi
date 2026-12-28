@@ -30,11 +30,11 @@ class _GuideScreenState extends State<GuideScreen> {
   static const double nameW = 164;
   static const double rulerH = 34;
   static const double rowH = 82;
-  static const double pxPerMin = 2.4;
   static const int maxDayOffset = 3;
 
   int _dayOffset = 0;
   bool _favoritesOnly = false;
+  double _pxPerMin = 2.4;
   final ScrollController _h = ScrollController();
   Timer? _tick;
 
@@ -60,7 +60,8 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 
   void _scheduleJump({bool animate = true}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToNow(animate: animate));
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _jumpToNow(animate: animate));
   }
 
   void _jumpToNow({bool animate = true}) {
@@ -70,7 +71,7 @@ class _GuideScreenState extends State<GuideScreen> {
       final now = DateTime.now();
       final day = _dayStart(0);
       final mins = now.difference(day).inSeconds / 60;
-      target = (mins * pxPerMin - 80).clamp(0.0, _h.position.maxScrollExtent);
+      target = (mins * _pxPerMin - 80).clamp(0.0, _h.position.maxScrollExtent);
     }
     if (animate) {
       _h.animateTo(target,
@@ -100,7 +101,8 @@ class _GuideScreenState extends State<GuideScreen> {
     final settings = context.watch<AppSettings>();
     final now = DateTime.now();
     final all = store.visibleChannels(hideMature: settings.hideMature);
-    final channels = _favoritesOnly ? all.where((c) => c.favorite).toList() : all;
+    final channels =
+        _favoritesOnly ? all.where((c) => c.favorite).toList() : all;
     final day = _dayStart(_dayOffset);
 
     return Scaffold(
@@ -109,6 +111,22 @@ class _GuideScreenState extends State<GuideScreen> {
         backgroundColor: Colors.transparent,
         title: Text(context.tr('GuideTV')),
         actions: [
+          IconButton(
+            tooltip: context.tr('Zoom out'),
+            onPressed: _pxPerMin > 0.8
+                ? () => setState(() =>
+                    _pxPerMin = (_pxPerMin - 0.4).clamp(0.8, 4.0).toDouble())
+                : null,
+            icon: const Icon(Icons.zoom_out),
+          ),
+          IconButton(
+            tooltip: context.tr('Zoom in'),
+            onPressed: _pxPerMin < 4.0
+                ? () => setState(() =>
+                    _pxPerMin = (_pxPerMin + 0.4).clamp(0.8, 4.0).toDouble())
+                : null,
+            icon: const Icon(Icons.zoom_in),
+          ),
           IconButton(
             tooltip: _favoritesOnly
                 ? context.tr('Show all channels')
@@ -162,7 +180,8 @@ class _GuideScreenState extends State<GuideScreen> {
                               ),
                             ],
                           )
-                        : _guideGrid(context, store, settings, channels, day, now),
+                        : _guideGrid(
+                            context, store, settings, channels, day, now),
                   ),
                 ]),
     );
@@ -179,11 +198,14 @@ class _GuideScreenState extends State<GuideScreen> {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_dayTitle(context, day),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             Text(context.tr('{n} channels', {'n': '$channelCount'}),
-                style: const TextStyle(color: CrtColors.textDim, fontSize: 11.5)),
+                style:
+                    const TextStyle(color: CrtColors.textDim, fontSize: 11.5)),
           ]),
         ),
         TextButton.icon(
@@ -195,15 +217,15 @@ class _GuideScreenState extends State<GuideScreen> {
             }
           },
           icon: const Icon(Icons.my_location, size: 17),
-          label: Text(_dayOffset == 0
-              ? context.tr('Now')
-              : context.tr('Today')),
+          label:
+              Text(_dayOffset == 0 ? context.tr('Now') : context.tr('Today')),
         ),
         const SizedBox(width: 4),
         IconButton.filledTonal(
           tooltip: context.tr('Next day'),
-          onPressed:
-              _dayOffset < maxDayOffset ? () => _changeDay(_dayOffset + 1) : null,
+          onPressed: _dayOffset < maxDayOffset
+              ? () => _changeDay(_dayOffset + 1)
+              : null,
           icon: const Icon(Icons.chevron_right),
         ),
       ]),
@@ -223,12 +245,18 @@ class _GuideScreenState extends State<GuideScreen> {
         horizon: dayEnd.difference(from), maxSlots: 300);
   }
 
-  Widget _guideGrid(BuildContext context, YourTvStore store,
-      AppSettings settings, List<Channel> channels, DateTime day, DateTime now) {
-    const totalW = 24 * 60 * pxPerMin;
+  Widget _guideGrid(
+      BuildContext context,
+      YourTvStore store,
+      AppSettings settings,
+      List<Channel> channels,
+      DateTime day,
+      DateTime now) {
+    final totalW = 24 * 60 * _pxPerMin;
     final dayEnd = day.add(const Duration(days: 1));
     final nowInDay = !now.isBefore(day) && now.isBefore(dayEnd);
-    final nowX = nowInDay ? now.difference(day).inSeconds / 60 * pxPerMin : 0.0;
+    final nowX =
+        nowInDay ? now.difference(day).inSeconds / 60 * _pxPerMin : 0.0;
     final rows = <({Channel channel, List<ProgramSlot> slots})>[
       for (final c in channels)
         (channel: c, slots: _slotsFor(c, store, settings, day)),
@@ -269,7 +297,8 @@ class _GuideScreenState extends State<GuideScreen> {
               width: totalW,
               child: Stack(clipBehavior: Clip.none, children: [
                 CustomPaint(
-                  painter: _GuideGridPainter(pxPerMin: pxPerMin, rulerH: rulerH),
+                  painter:
+                      _GuideGridPainter(pxPerMin: _pxPerMin, rulerH: rulerH),
                   size: Size(totalW, gridHeight),
                 ),
                 Column(children: [
@@ -283,7 +312,8 @@ class _GuideScreenState extends State<GuideScreen> {
                     top: 0,
                     bottom: 0,
                     child: IgnorePointer(
-                        child: Container(width: 2, color: const Color(0xFFFF5A5A))),
+                        child: Container(
+                            width: 2, color: const Color(0xFFFF5A5A))),
                   ),
                 if (nowInDay)
                   Positioned(
@@ -317,16 +347,16 @@ class _GuideScreenState extends State<GuideScreen> {
     return SizedBox(
       width: totalW,
       child: Stack(children: [
-        for (var m = 0; m < 1440; m += 30)
+        for (var m = 0; m < 1440; m += _pxPerMin < 1.6 ? 60 : 30)
           Positioned(
-            left: m * pxPerMin + (m == 0 ? 4 : 3),
+            left: m * _pxPerMin + (m == 0 ? 4 : 3),
             top: 8,
             child: Text(
-              m % 60 == 0
-                  ? formatClock(day.add(Duration(minutes: m)))
-                  : ':30',
+              m % 60 == 0 ? formatClock(day.add(Duration(minutes: m))) : ':30',
               style: TextStyle(
-                color: m % 60 == 0 ? CrtColors.textDim : CrtColors.textDim.withValues(alpha: 0.55),
+                color: m % 60 == 0
+                    ? CrtColors.textDim
+                    : CrtColors.textDim.withValues(alpha: 0.55),
                 fontSize: m % 60 == 0 ? 11.5 : 9.5,
                 fontWeight: m % 60 == 0 ? FontWeight.w700 : FontWeight.w400,
               ),
@@ -336,8 +366,8 @@ class _GuideScreenState extends State<GuideScreen> {
     );
   }
 
-  Widget _channelCell(YourTvStore store, Channel c, List<ProgramSlot> slots,
-      DateTime now) {
+  Widget _channelCell(
+      YourTvStore store, Channel c, List<ProgramSlot> slots, DateTime now) {
     ProgramSlot? current;
     if (_dayOffset == 0) {
       for (final s in slots) {
@@ -440,7 +470,8 @@ class _GuideScreenState extends State<GuideScreen> {
                     ? context.tr('Remove from favorites')
                     : context.tr('Add to favorites'),
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                constraints:
+                    const BoxConstraints.tightFor(width: 28, height: 28),
                 iconSize: 18,
                 icon: Icon(c.favorite ? Icons.star : Icons.star_border,
                     color: c.favorite ? CrtColors.amber : CrtColors.textDim),
@@ -455,7 +486,7 @@ class _GuideScreenState extends State<GuideScreen> {
 
   Widget _channelRow(Channel c, List<ProgramSlot> slots, DateTime day,
       DateTime dayEnd, DateTime now) {
-    final totalW = 24 * 60 * pxPerMin;
+    final totalW = 24 * 60 * _pxPerMin;
     return SizedBox(
       height: rowH,
       width: totalW,
@@ -465,13 +496,13 @@ class _GuideScreenState extends State<GuideScreen> {
     );
   }
 
-  List<Widget> _slotPositioned(Channel c, ProgramSlot s, DateTime day,
-      DateTime dayEnd, DateTime now) {
+  List<Widget> _slotPositioned(
+      Channel c, ProgramSlot s, DateTime day, DateTime dayEnd, DateTime now) {
     final a = s.start.isBefore(day) ? day : s.start;
     final b = s.end.isAfter(dayEnd) ? dayEnd : s.end;
     if (!b.isAfter(a)) return const [];
-    final left = a.difference(day).inSeconds / 60 * pxPerMin;
-    final width = b.difference(a).inSeconds / 60 * pxPerMin;
+    final left = a.difference(day).inSeconds / 60 * _pxPerMin;
+    final width = b.difference(a).inSeconds / 60 * _pxPerMin;
     final cardW = (width - 3).clamp(4.0, 100000.0);
     final isNow = !now.isBefore(s.start) && now.isBefore(s.end);
     return [
@@ -662,10 +693,12 @@ class _GuideGridPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (var m = 0; m <= 1440; m += 30) {
       final x = m * pxPerMin;
-      canvas.drawLine(Offset(x, rulerH), Offset(x, size.height),
-          m % 60 == 0 ? hour : half);
+      canvas.drawLine(
+          Offset(x, rulerH), Offset(x, size.height), m % 60 == 0 ? hour : half);
     }
-    canvas.drawLine(Offset(0, rulerH - 0.5), Offset(size.width, rulerH - 0.5),
+    canvas.drawLine(
+        Offset(0, rulerH - 0.5),
+        Offset(size.width, rulerH - 0.5),
         Paint()
           ..color = CrtColors.surfaceHigh
           ..strokeWidth = 1);
@@ -705,8 +738,9 @@ Future<void> showGuideBackupSheet(BuildContext context) async {
         say(context.tr('Backup copied to the clipboard'));
         return;
     }
-    final raw =
-        choice == 2 ? await FileIo.pickText(extensions: ['json']) : await FileIo.paste();
+    final raw = choice == 2
+        ? await FileIo.pickText(extensions: ['json'])
+        : await FileIo.paste();
     if (raw == null || raw.trim().isEmpty) return;
     final data = jsonDecode(raw);
     if (data is! Map) throw const FormatException('Not a backup');
@@ -746,7 +780,8 @@ Future<void> showGuideBackupSheet(BuildContext context) async {
       }
       n = store.importBackup(backup, names: names);
     }
-    final missing = store.usedAddonIds().where((id) => host.byId(id) == null).toList();
+    final missing =
+        store.usedAddonIds().where((id) => host.byId(id) == null).toList();
     say(context.tr('{n} channels restored', {'n': '$n'}));
     if (missing.isNotEmpty && context.mounted) {
       await showDialog<void>(

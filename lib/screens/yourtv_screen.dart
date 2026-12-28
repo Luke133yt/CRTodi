@@ -28,6 +28,7 @@ class YourTvScreen extends StatefulWidget {
 
 class _YourTvScreenState extends State<YourTvScreen> {
   bool _favoritesOnly = false;
+  String _query = '';
   Timer? _tick;
 
   @override
@@ -64,8 +65,15 @@ class _YourTvScreenState extends State<YourTvScreen> {
     final store = context.watch<YourTvStore>();
     final settings = context.watch<AppSettings>();
     final all = store.visibleChannels(hideMature: settings.hideMature);
-    final filtered = _favoritesOnly ? all.where((c) => c.favorite).toList() : all;
-    final list = _ordered(filtered);
+    final filtered =
+        _favoritesOnly ? all.where((c) => c.favorite).toList() : all;
+    final query = _query.trim().toLowerCase();
+    final list = _ordered(filtered
+        .where((c) =>
+            query.isEmpty ||
+            c.name.toLowerCase().contains(query) ||
+            '${c.number}'.contains(query))
+        .toList());
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -73,6 +81,12 @@ class _YourTvScreenState extends State<YourTvScreen> {
         backgroundColor: Colors.transparent,
         title: const Text('YourTV'),
         actions: [
+          IconButton(
+            tooltip: context.tr('Open GuideTV'),
+            icon: const Icon(Icons.view_timeline_outlined),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const GuideScreen())),
+          ),
           if (all.isNotEmpty)
             IconButton(
               tooltip: _favoritesOnly
@@ -127,37 +141,74 @@ class _YourTvScreenState extends State<YourTvScreen> {
                       'All channels are hidden by the mature filter. Turn off "Hide mature channels (TV-MA)" in Settings to see them.'),
                   actions: [
                     FilledButton.tonal(
-                      onPressed: () => settings.update(() => settings.hideMature = false),
+                      onPressed: () =>
+                          settings.update(() => settings.hideMature = false),
                       child: Text(context.tr('Show mature channels')),
                     ),
                   ],
                 )
               : list.isEmpty
                   ? EmptyState(
-                      icon: Icons.star_border,
-                      title: context.tr('No favorite channels'),
-                      message: context.tr(
-                          'Star a channel in YourTV or its editor to see it here.'),
+                      icon: query.isNotEmpty
+                          ? Icons.search_off
+                          : Icons.star_border,
+                      title: context.tr(query.isNotEmpty
+                          ? 'No channels found'
+                          : 'No favorite channels'),
+                      message: context.tr(query.isNotEmpty
+                          ? 'Try another channel name or number.'
+                          : 'Star a channel in YourTV or its editor to see it here.'),
                       actions: [
                         FilledButton.tonal(
-                          onPressed: () => setState(() => _favoritesOnly = false),
-                          child: Text(context.tr('Show all channels')),
+                          onPressed: () => setState(() {
+                            _favoritesOnly = false;
+                            _query = '';
+                          }),
+                          child: Text(context.tr(query.isNotEmpty
+                              ? 'Clear search'
+                              : 'Show all channels')),
                         ),
                       ],
                     )
-                  : GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 360,
-                        mainAxisExtent: 164,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 14,
+                  : Column(children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: TextField(
+                          onChanged: (value) => setState(() => _query = value),
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search),
+                            hintText:
+                                context.tr('Search channels by name or number'),
+                            suffixIcon: query.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: context.tr('Clear search'),
+                                    onPressed: () =>
+                                        setState(() => _query = ''),
+                                    icon: const Icon(Icons.close),
+                                  ),
+                            isDense: true,
+                          ),
+                        ),
                       ),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) =>
-                          _channelCard(store, list[i], settings, autofocus: i == 0),
-                    ),
+                      Expanded(
+                        child: GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 360,
+                            mainAxisExtent: 164,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 14,
+                          ),
+                          itemCount: list.length,
+                          itemBuilder: (_, i) => _channelCard(
+                              store, list[i], settings,
+                              autofocus: i == 0),
+                        ),
+                      ),
+                    ]),
     );
   }
 
@@ -189,15 +240,16 @@ class _YourTvScreenState extends State<YourTvScreen> {
       nextText = '${context.tr('Next')} ${formatClock(np.nextStart)}';
       final total = np.showEnd.difference(np.showStart).inMilliseconds;
       if (total > 0) {
-        progress =
-            (now.difference(np.showStart).inMilliseconds / total).clamp(0.0, 1.0);
+        progress = (now.difference(np.showStart).inMilliseconds / total)
+            .clamp(0.0, 1.0);
       }
     } else if (np.kind == SlotKind.ads) {
       nowText = context.tr('Adverts');
       nextText = '${context.tr('Next')} ${formatClock(np.nextStart)}';
     } else {
       nowText = context.tr('Off air');
-      nextText = context.tr('Back on air at {time}', {'time': formatClock(np.nextStart)});
+      nextText = context
+          .tr('Back on air at {time}', {'time': formatClock(np.nextStart)});
     }
 
     return FocusCard(
@@ -255,8 +307,7 @@ class _YourTvScreenState extends State<YourTvScreen> {
                   ? context.tr('Remove from favorites')
                   : context.tr('Add to favorites'),
               padding: EdgeInsets.zero,
-              constraints:
-                  const BoxConstraints.tightFor(width: 32, height: 32),
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
               iconSize: 20,
               icon: Icon(c.favorite ? Icons.star : Icons.star_border,
                   color: c.favorite ? CrtColors.amber : CrtColors.textDim),
@@ -265,8 +316,7 @@ class _YourTvScreenState extends State<YourTvScreen> {
             IconButton(
               tooltip: context.tr('Edit'),
               padding: EdgeInsets.zero,
-              constraints:
-                  const BoxConstraints.tightFor(width: 32, height: 32),
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
               iconSize: 19,
               icon: const Icon(Icons.edit, color: CrtColors.textDim),
               onPressed: () => _edit(c),
@@ -328,7 +378,9 @@ class _YourTvScreenState extends State<YourTvScreen> {
             context.tr('{n} shows', {'n': '${c.shows.length}'}) +
                 (c.ads.isEmpty
                     ? ''
-                    : ' · ${context.tr('{n} adverts', {'n': '${c.ads.length}'})}'),
+                    : ' · ${context.tr('{n} adverts', {
+                            'n': '${c.ads.length}'
+                          })}'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: CrtColors.textDim, fontSize: 10.5),

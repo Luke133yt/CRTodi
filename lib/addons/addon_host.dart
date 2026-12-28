@@ -82,6 +82,10 @@ class AddonHost extends ChangeNotifier {
       'CRTODI_DATA': Storage.kodiDataPath,
       'CRTODI_PORT': '$_port',
       'CRTODI_TOKEN': _token,
+      // Some add-ons show a Kodi-only "report this issue" prompt after a
+      // recoverable source failure. On a phone this modal can obscure the
+      // player even when the add-on successfully falls back to another source.
+      'CRTODI_MOBILE': PlatformInfo.isPhone ? '1' : '0',
     };
 
     var tried = '';

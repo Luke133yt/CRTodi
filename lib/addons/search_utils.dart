@@ -61,6 +61,31 @@ bool looksLikeSearchAction(KodiItem item) {
   return _searchLabel.hasMatch(label);
 }
 
+/// Builds Stream4Me's regular title search action. Its Kodi home screen uses a
+/// custom global-search window that is not part of the add-on API CRTodi
+/// emulates, while `search.new_search` accepts a prefilled query and returns
+/// ordinary directory items.
+String stream4MeSearchUrl({
+  required String addonId,
+  required String title,
+  String? mediaType,
+}) {
+  final mode = switch (mediaType?.toLowerCase()) {
+    'movie' => 'movie',
+    'tv' || 'tvshow' || 'series' => 'tvshow',
+    _ => 'all',
+  };
+  final item = <String, dynamic>{
+    'channel': 'search',
+    'action': 'new_search',
+    'mode': mode,
+    'search_text': TmdbClient.cleanTitle(title),
+    'title': title,
+  };
+  final encoded = base64Encode(utf8.encode(jsonEncode(item)));
+  return 'plugin://$addonId/?${Uri.encodeComponent(encoded)}';
+}
+
 /// Result of looking up a title through the installed add-ons.
 class AddonSearchHit {
   final String addonId;
@@ -76,8 +101,7 @@ String normTitle(String raw) => TmdbClient.cleanTitle(raw)
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
 
-int? _matchScore(
-    KodiItem item, String wanted, String? mediaType, int? year) {
+int? _matchScore(KodiItem item, String wanted, String? mediaType, int? year) {
   if (looksLikeSearchAction(item)) return null;
   final t = normTitle(item.title);
   if (t.isEmpty) return null;
@@ -153,10 +177,9 @@ Future<AddonResult> _openTimed(
   final cancel = CancelToken();
   final timer = Timer(timeout, cancel.cancel);
   try {
-    return await host
-        .open(url, cancel: cancel, dialogAuto: auto)
-        .timeout(timeout + const Duration(seconds: 4),
-            onTimeout: () => AddonResult.error('Search timed out'));
+    return await host.open(url, cancel: cancel, dialogAuto: auto).timeout(
+        timeout + const Duration(seconds: 4),
+        onTimeout: () => AddonResult.error('Search timed out'));
   } catch (e) {
     return AddonResult.error('$e');
   } finally {
@@ -219,8 +242,8 @@ Future<AddonSearchHit?> findTitleInAddons(
           .toList();
       for (final s2 in nested) {
         if (DateTime.now().isAfter(deadline)) break;
-        final r2 = await _openTimed(host, s2.url, auto,
-            remaining(const Duration(seconds: 10)));
+        final r2 = await _openTimed(
+            host, s2.url, auto, remaining(const Duration(seconds: 10)));
         if (r2.type != ResultType.directory) continue;
         final hit2 = _bestHit(r2.items, wanted, mediaType, year);
         if (hit2 != null) return AddonSearchHit(addon.id, addon.name, hit2);

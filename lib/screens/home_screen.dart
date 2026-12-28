@@ -46,7 +46,8 @@ class _HomeScreenState extends State<HomeScreen> {
         .push(MaterialPageRoute(builder: (_) => PlayerScreen(request: r)));
     if (!mounted) return;
     final recs = context.read<RecommendationService>();
-    recs.refresh(context.read<HistoryStore>(), context.read<AddonHost>(), force: true);
+    recs.refresh(context.read<HistoryStore>(), context.read<AddonHost>(),
+        force: true);
   }
 
   void _scheduleLoads(
@@ -60,7 +61,9 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       recs.refresh(history, host);
-      if (trakt.connected) trakt.refreshRecommendations();
+      if (trakt.connected) {
+        trakt.refreshRecommendations();
+      }
     });
   }
 
@@ -68,7 +71,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final key = settings.tmdbApiKey.trim();
     final lang = settings.language;
     if (key.isEmpty) return;
-    if (_trendingLoading || (key == _trendingKey && lang == _trendingLang)) return;
+    if (_trendingLoading || (key == _trendingKey && lang == _trendingLang)) {
+      return;
+    }
     _trendingKey = key;
     _trendingLang = lang;
     _trendingLoading = true;
@@ -116,6 +121,22 @@ class _HomeScreenState extends State<HomeScreen> {
       showNotice(context, context.tr('The add-on engine is not running'));
       return;
     }
+    final stream4me = host.byId('plugin.video.s4me');
+    if (stream4me != null && stream4me.runnable) {
+      final url = stream4MeSearchUrl(
+        addonId: stream4me.id,
+        title: title,
+        mediaType: type,
+      );
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DirectoryScreen(
+          addonId: stream4me.id,
+          url: url,
+          title: title,
+        ),
+      ));
+      return;
+    }
     final status = ValueNotifier<String>('');
     showDialog<void>(
       context: context,
@@ -127,10 +148,9 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             child: ValueListenableBuilder<String>(
               valueListenable: status,
-              builder: (_, v, __) => Text(
-                  v.isEmpty
-                      ? ctx.tr('Searching in your add-ons...')
-                      : ctx.tr('Searching in {addon}...', {'addon': v})),
+              builder: (_, v, __) => Text(v.isEmpty
+                  ? ctx.tr('Searching in your add-ons...')
+                  : ctx.tr('Searching in {addon}...', {'addon': v})),
             ),
           ),
         ]),
@@ -151,14 +171,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (hit == null) {
       showNotice(
           context,
-          context.tr('No add-on found "{t}". Install an add-on that offers it or use its search.',
+          context.tr(
+              'No add-on found "{t}". Install an add-on that offers it or use its search.',
               {'t': title}));
       return;
     }
     if (hit.item.folder) {
       await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => DirectoryScreen(
-              addonId: hit!.addonId, url: hit.item.url, title: hit.item.title)));
+              addonId: hit!.addonId,
+              url: hit.item.url,
+              title: hit.item.title)));
     } else {
       await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => PlayerScreen(
@@ -188,7 +211,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (meta != null && meta.isNotEmpty) ...[
                   Text(meta,
                       style: const TextStyle(
-                          color: CrtColors.accent, fontWeight: FontWeight.w700)),
+                          color: CrtColors.accent,
+                          fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                 ],
                 Text(
@@ -222,8 +246,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-
-
   String _mediaMeta(String type, int? year, double rating) {
     final parts = <String>[
       type == 'movie' ? context.tr('Movie') : context.tr('Series'),
@@ -246,7 +268,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final yourtv = context.watch<YourTvStore>();
     final settings = context.watch<AppSettings>();
     final trakt = context.watch<TraktService>();
-
 
     if (host.ready) {
       _scheduleLoads(host, recs, history, trakt);
@@ -274,7 +295,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final addons = host.videoAddons;
     final hasTmdbKey = settings.tmdbApiKey.trim().isNotEmpty;
     final trending = hasTmdbKey ? _trending : const <TmdbMatch>[];
-    final traktRecs = trakt.connected ? trakt.recommendations : const <TraktRecommendation>[];
+    final traktRecs =
+        trakt.connected ? trakt.recommendations : const <TraktRecommendation>[];
 
     Widget? hero;
     if (cont.isNotEmpty) {
@@ -300,7 +322,9 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     } else if (traktRecs.isNotEmpty) {
       final r = traktRecs.first;
-      final art = r.backdrop.isNotEmpty ? r.backdrop : (r.poster.isNotEmpty ? r.poster : null);
+      final art = r.backdrop.isNotEmpty
+          ? r.backdrop
+          : (r.poster.isNotEmpty ? r.poster : null);
       hero = _Hero(
         art: art,
         label: context.tr('Recommended by Trakt'),
@@ -398,9 +422,11 @@ class _HomeScreenState extends State<HomeScreen> {
               else
                 for (final m in trending)
                   PosterTile(
-                    art: TmdbClient.imageUrl(m.poster ?? m.backdrop, size: 'w500'),
+                    art: TmdbClient.imageUrl(m.poster ?? m.backdrop,
+                        size: 'w500'),
                     title: m.title,
-                    subtitle: _mediaMeta(m.type, _yearOf(m.releaseDate), m.voteAverage),
+                    subtitle: _mediaMeta(
+                        m.type, _yearOf(m.releaseDate), m.voteAverage),
                     onTap: () => _openTitle(
                         title: m.title,
                         type: m.type,
@@ -448,7 +474,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 for (final r in traktRecs)
                   PosterTile(
-                    art: r.poster.isNotEmpty ? r.poster : (r.backdrop.isNotEmpty ? r.backdrop : null),
+                    art: r.poster.isNotEmpty
+                        ? r.poster
+                        : (r.backdrop.isNotEmpty ? r.backdrop : null),
                     title: r.title,
                     subtitle: _mediaMeta(r.type, r.year, r.voteAverage),
                     onTap: () =>
@@ -612,7 +640,8 @@ class _Hero extends StatelessWidget {
           left: 20,
           right: 20,
           bottom: 18,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label.toUpperCase(),
                 style: const TextStyle(
                     color: CrtColors.accent,
@@ -623,7 +652,8 @@ class _Hero extends StatelessWidget {
             Text(title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: tv ? 34 : 24, fontWeight: FontWeight.w800)),
+                style: TextStyle(
+                    fontSize: tv ? 34 : 24, fontWeight: FontWeight.w800)),
             if (subtitle.isNotEmpty)
               Text(subtitle,
                   maxLines: 1,
@@ -676,7 +706,9 @@ class _Welcome extends StatelessWidget {
           const SizedBox(width: 12),
           const Text('CRTodi',
               style: TextStyle(
-                  fontSize: 30, fontWeight: FontWeight.w900, color: CrtColors.accent)),
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  color: CrtColors.accent)),
         ]),
         const SizedBox(height: 6),
         Text(context.tr(
@@ -736,9 +768,6 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
-
-
-
 class _ChannelChip extends StatelessWidget {
   final int number;
   final String name;
@@ -764,8 +793,8 @@ class _ChannelChip extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration:
-                BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(
+                color: color, borderRadius: BorderRadius.circular(6)),
             child: Text('$number',
                 style: const TextStyle(
                     color: Colors.black, fontWeight: FontWeight.w900)),
@@ -774,7 +803,8 @@ class _ChannelChip extends StatelessWidget {
           Text(name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           Text(context.tr('{n} shows', {'n': '$shows'}),
               style: const TextStyle(color: CrtColors.textDim, fontSize: 12)),
         ]),
@@ -787,7 +817,8 @@ class _AddonChip extends StatelessWidget {
   final String name;
   final String icon;
   final VoidCallback onTap;
-  const _AddonChip({required this.name, required this.icon, required this.onTap});
+  const _AddonChip(
+      {required this.name, required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

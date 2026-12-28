@@ -4,13 +4,20 @@ import 'package:provider/provider.dart';
 import '../core/i18n.dart';
 import '../ui/dialogs.dart';
 import '../ui/theme.dart';
+import '../ui/widgets.dart';
 import '../yourtv/models.dart';
 import '../yourtv/scheduler.dart';
 import '../yourtv/yourtv_store.dart';
 
 const _blockColors = <int>[
-  0xFF4FE3C1, 0xFF7AA2FF, 0xFFFFB454, 0xFFC792EA,
-  0xFFA3E635, 0xFFF472B6, 0xFFFF6B6B, 0xFFFFFFFF,
+  0xFF4FE3C1,
+  0xFF7AA2FF,
+  0xFFFFB454,
+  0xFFC792EA,
+  0xFFA3E635,
+  0xFFF472B6,
+  0xFFFF6B6B,
+  0xFFFFFFFF,
 ];
 
 /// Visual 24h guide editor: each show with a fixed daily slot is a block on a
@@ -52,6 +59,97 @@ class _TimetableScreenState extends State<TimetableScreen> {
     if (c != null) _store.touch(c);
   }
 
+  List<(int, int)> _daySegments(int startMinute, int endMinute) {
+    final start = ((startMinute % 1440) + 1440) % 1440;
+    var length = (endMinute - startMinute) % 1440;
+    if (length <= 0) length = 1440;
+    final end = start + length;
+    if (end <= 1440) return [(start, end)];
+    return [(start, 1440), (0, end - 1440)];
+  }
+
+  ShowEntry? _overlappingShow(ShowEntry edited, int start, int end) {
+    final candidate = _daySegments(start, end);
+    for (final other in _channel?.shows ?? const <ShowEntry>[]) {
+      if (other.id == edited.id || !other.hasFixedSlot) continue;
+      final occupied =
+          _daySegments(other.fixedStartMinute, other.fixedEndMinute);
+      if (candidate
+          .any((a) => occupied.any((b) => a.$1 < b.$2 && b.$1 < a.$2))) {
+        return other;
+      }
+    }
+    return null;
+  }
+
+  bool _rejectOverlap(ShowEntry show, int start, int end) {
+    final other = _overlappingShow(show, start, end);
+    if (other == null) return false;
+    showNotice(
+        context,
+        context.tr('This time overlaps with {show}.', {
+          'show': other.title,
+        }));
+    return true;
+  }
+
+  void _autoPlaceUnscheduled(List<ShowEntry> shows) {
+    final c = _channel;
+    if (c == null || shows.isEmpty) return;
+    final occupied = <(int, int)>[];
+    List<(int, int)> splitAtMidnight(int start, int end) {
+      final normalizedStart = start % 1440;
+      final normalizedEnd = normalizedStart + (end - start);
+      if (normalizedEnd <= 1440) return [(normalizedStart, normalizedEnd)];
+      return [(normalizedStart, 1440), (0, normalizedEnd - 1440)];
+    }
+
+    for (final s in c.shows.where((s) => s.hasFixedSlot)) {
+      final start = s.fixedStartMinute;
+      final end = start + Scheduler.fixedSlotLength(s);
+      occupied.addAll(splitAtMidnight(start, end));
+    }
+    occupied.sort((a, b) => a.$1.compareTo(b.$1));
+
+    final windowStart = c.windowEnabled ? c.startMinute : 0;
+    var windowLength =
+        c.windowEnabled ? (c.endMinute - c.startMinute) % 1440 : 1440;
+    if (windowLength <= 0) windowLength = 1440;
+
+    var placed = 0;
+    for (final show in shows) {
+      final estimatedMinutes = (show.estimatedSec + 59) ~/ 60;
+      final baseMinutes = estimatedMinutes < 15 ? 15 : estimatedMinutes;
+      final duration = ((baseMinutes + 4) ~/ 5) * 5;
+      if (duration >= 1440) continue;
+      for (var rawStart = windowStart;
+          rawStart + duration <= windowStart + windowLength;
+          rawStart += 5) {
+        final start = rawStart % 1440;
+        final end = rawStart + duration;
+        final segments = splitAtMidnight(rawStart, end);
+        final overlaps = segments.any((segment) => occupied
+            .any((slot) => segment.$1 < slot.$2 && slot.$1 < segment.$2));
+        if (overlaps) continue;
+        show.fixedStartMinute = start;
+        show.fixedEndMinute = end % 1440;
+        occupied.addAll(segments);
+        occupied.sort((a, b) => a.$1.compareTo(b.$1));
+        placed++;
+        break;
+      }
+    }
+    if (placed == 0) {
+      showNotice(
+          context, context.tr('No free daily slots could fit these shows.'));
+      return;
+    }
+    setState(() {});
+    _persist();
+    showNotice(context,
+        context.tr('Added daily slots to {n} shows.', {'n': '$placed'}));
+  }
+
   Future<void> _editTimes(ShowEntry s) async {
     final start = s.fixedStartMinute >= 0 ? s.fixedStartMinute : 20 * 60;
     final end = s.fixedEndMinute >= 0 ? s.fixedEndMinute : (start + 60) % 1440;
@@ -65,9 +163,11 @@ class _TimetableScreenState extends State<TimetableScreen> {
         initialTime: TimeOfDay(hour: end ~/ 60, minute: end % 60),
         helpText: context.tr('Ends at'));
     if (b == null || !mounted) return;
+    final endMinute = b.hour * 60 + b.minute;
+    if (_rejectOverlap(s, a.hour * 60 + a.minute, endMinute)) return;
     setState(() {
       s.fixedStartMinute = a.hour * 60 + a.minute;
-      s.fixedEndMinute = b.hour * 60 + b.minute;
+      s.fixedEndMinute = endMinute;
     });
     _persist();
   }
@@ -81,12 +181,15 @@ class _TimetableScreenState extends State<TimetableScreen> {
     final start = a.hour * 60 + a.minute;
     final b = await showTimePicker(
         context: context,
-        initialTime: TimeOfDay(hour: (start + 60) % 1440 ~/ 60, minute: (start + 60) % 60),
+        initialTime: TimeOfDay(
+            hour: (start + 60) % 1440 ~/ 60, minute: (start + 60) % 60),
         helpText: context.tr('Ends at'));
     if (b == null || !mounted) return;
+    final end = b.hour * 60 + b.minute;
+    if (_rejectOverlap(s, start, end)) return;
     setState(() {
       s.fixedStartMinute = start;
-      s.fixedEndMinute = b.hour * 60 + b.minute;
+      s.fixedEndMinute = end;
     });
     _persist();
   }
@@ -109,7 +212,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
   }
 
   void _onDragStart(ShowEntry s) {
-    _dragBase[s.id] = (s.fixedStartMinute >= 0 ? s.fixedStartMinute : 0).toDouble();
+    _dragBase[s.id] =
+        (s.fixedStartMinute >= 0 ? s.fixedStartMinute : 0).toDouble();
     _dragAccum[s.id] = 0;
     setState(() {});
   }
@@ -130,10 +234,18 @@ class _TimetableScreenState extends State<TimetableScreen> {
   }
 
   void _onDragEnd(ShowEntry s) {
-    _dragBase.remove(s.id);
+    final oldStart = _dragBase.remove(s.id)?.round();
     _dragAccum.remove(s.id);
+    if (oldStart != null) {
+      final duration = Scheduler.fixedSlotLength(s);
+      if (_rejectOverlap(s, s.fixedStartMinute, s.fixedEndMinute)) {
+        s.fixedStartMinute = oldStart;
+        s.fixedEndMinute = (oldStart + duration) % 1440;
+      } else {
+        _persist();
+      }
+    }
     setState(() {});
-    _persist();
   }
 
   @override
@@ -159,15 +271,19 @@ class _TimetableScreenState extends State<TimetableScreen> {
             Expanded(
               child: Text(
                 fixed.isEmpty
-                    ? context.tr('No show has a daily time slot yet. Place a show to switch this channel to the timetable.')
-                    : context.tr('Drag a block to move it. Tap a block for exact times or to remove it. Gaps between blocks are off air.'),
-                style: const TextStyle(color: CrtColors.textDim, fontSize: 12.5),
+                    ? context.tr(
+                        'No show has a daily time slot yet. Place a show to switch this channel to the timetable.')
+                    : context.tr(
+                        'Drag a block to move it. Tap a block for exact times or to remove it. Gaps between blocks are off air.'),
+                style:
+                    const TextStyle(color: CrtColors.textDim, fontSize: 12.5),
               ),
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: () => setState(() => _quarterSnap = !_quarterSnap),
-              icon: Icon(_quarterSnap ? Icons.grid_on : Icons.grid_off, size: 18),
+              icon:
+                  Icon(_quarterSnap ? Icons.grid_on : Icons.grid_off, size: 18),
               label: Text(context.tr('Quarter hour snap')),
             ),
           ]),
@@ -184,62 +300,69 @@ class _TimetableScreenState extends State<TimetableScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: SizedBox(
                 width: totalW,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  // 24 hour ruler with hours on top.
-                  SizedBox(
-                    height: 30,
-                    child: Stack(children: [
-                      for (var h = 0; h < 24; h++)
-                        Positioned(
-                          left: h * hourW,
-                          top: 0,
-                          bottom: 0,
-                          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                            Container(
-                              width: 1,
-                              height: h % 6 == 0 ? 14 : 8,
-                              color: h % 6 == 0
-                                  ? CrtColors.accent
-                                  : CrtColors.textDim.withValues(alpha: 0.6),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 24 hour ruler with hours on top.
+                      SizedBox(
+                        height: 30,
+                        child: Stack(children: [
+                          for (var h = 0; h < 24; h++)
+                            Positioned(
+                              left: h * hourW,
+                              top: 0,
+                              bottom: 0,
+                              child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Container(
+                                      width: 1,
+                                      height: h % 6 == 0 ? 14 : 8,
+                                      color: h % 6 == 0
+                                          ? CrtColors.accent
+                                          : CrtColors.textDim
+                                              .withValues(alpha: 0.6),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(h.toString().padLeft(2, '0'),
+                                        style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: h % 6 == 0
+                                                ? FontWeight.w800
+                                                : FontWeight.w500,
+                                            color: h % 6 == 0
+                                                ? CrtColors.accent
+                                                : CrtColors.textDim)),
+                                  ]),
                             ),
-                            const SizedBox(width: 2),
-                            Text(h.toString().padLeft(2, '0'),
-                                style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight:
-                                        h % 6 == 0 ? FontWeight.w800 : FontWeight.w500,
-                                    color: h % 6 == 0
-                                        ? CrtColors.accent
-                                        : CrtColors.textDim)),
+                        ]),
+                      ),
+                      const Divider(height: 1),
+                      // One lane per scheduled show; blocks line up by wall-clock
+                      // time so the whole 24h timetable reads like a guide.
+                      if (fixed.isEmpty)
+                        Container(
+                          height: 64,
+                          alignment: Alignment.center,
+                          color: Colors.black26,
+                          child: Text(context.tr('Off air all day'),
+                              style: const TextStyle(color: CrtColors.textDim)),
+                        ),
+                      for (var i = 0; i < fixed.length; i++)
+                        Container(
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: Colors.black26,
+                            border: Border(
+                                bottom:
+                                    BorderSide(color: CrtColors.surfaceHigh)),
+                          ),
+                          child: Stack(children: [
+                            _grid(totalW),
+                            ..._blockWidgets(fixed[i], i, totalW),
                           ]),
                         ),
                     ]),
-                  ),
-                  const Divider(height: 1),
-                  // One lane per scheduled show; blocks line up by wall-clock
-                  // time so the whole 24h timetable reads like a guide.
-                  if (fixed.isEmpty)
-                    Container(
-                      height: 64,
-                      alignment: Alignment.center,
-                      color: Colors.black26,
-                      child: Text(context.tr('Off air all day'),
-                          style: const TextStyle(color: CrtColors.textDim)),
-                    ),
-                  for (var i = 0; i < fixed.length; i++)
-                    Container(
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        border: Border(
-                            bottom: BorderSide(color: CrtColors.surfaceHigh)),
-                      ),
-                      child: Stack(children: [
-                        _grid(totalW),
-                        ..._blockWidgets(fixed[i], i, totalW),
-                      ]),
-                    ),
-                ]),
               ),
             ),
           ),
@@ -256,21 +379,40 @@ class _TimetableScreenState extends State<TimetableScreen> {
               padding: const EdgeInsets.symmetric(vertical: 6),
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        context.tr('Shows without a daily slot').toUpperCase(),
+                        style: const TextStyle(
+                            color: CrtColors.accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _autoPlaceUnscheduled(unscheduled),
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: Text(context.tr('Auto-place')),
+                    ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   child: Text(
-                    context.tr('Shows without a daily slot').toUpperCase(),
-                    style: const TextStyle(
-                        color: CrtColors.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1),
+                    context.tr(
+                        'These shows do not air until they have a time slot.'),
+                    style:
+                        const TextStyle(color: CrtColors.textDim, fontSize: 11),
                   ),
                 ),
                 for (final s in unscheduled)
                   ListTile(
                     dense: true,
                     leading: const Icon(Icons.tv_outlined, size: 20),
-                    title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(s.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: TextButton(
                       onPressed: () => _placeShow(s),
                       child: Text(context.tr('Place on timetable')),
@@ -313,7 +455,9 @@ class _TimetableScreenState extends State<TimetableScreen> {
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(8),
-              boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black45)],
+              boxShadow: const [
+                BoxShadow(blurRadius: 6, color: Colors.black45)
+              ],
             ),
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
             child: ClipRect(

@@ -1,5 +1,7 @@
 """Minimal xbmcgui: ListItem, dialogs (bridged to the Flutter UI), windows."""
 
+import os
+
 import _ctx
 
 NOTIFICATION_INFO = 'info'
@@ -181,6 +183,19 @@ class Dialog(object):
 
     def yesno(self, heading, *args, **kw):
         msg = kw.get('message') or ' '.join(str(a) for a in args if isinstance(a, str) and a)
+        # Stream4Me catches a failed source internally, then asks whether the
+        # user wants to report it. On mobile that Kodi modal appears as a
+        # blocking playback error even when Stream4Me proceeds to a working
+        # fallback. Quietly decline only this report prompt; all other add-on
+        # yes/no dialogs keep their normal behaviour.
+        mobile = os.environ.get('CRTODI_MOBILE') == '1'
+        prompt_text = (str(heading) + ' ' + msg).lower()
+        report_prompt = any(phrase in prompt_text for phrase in (
+            'report the issue', 'report this issue',
+            'segnalare il problema', 'segnalare questo problema',
+            'segnalazione agli sviluppatori'))
+        if mobile and report_prompt and 's4me' in prompt_text:
+            return False
         ret = _ctx.current().ask('yesno', heading=str(heading), message=msg,
                                  nolabel=kw.get('nolabel', ''), yeslabel=kw.get('yeslabel', ''),
                                  default=False)
